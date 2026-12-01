@@ -32,7 +32,7 @@
     const onCrossfadeChange = options.onCrossfadeChange;
     const onClearAudioCache = options.onClearAudioCache;
 
-    const hasNativePopover = Object.hasOwn(HTMLElement.prototype, "popover");
+    const hasNativePopover = Object.prototype.hasOwnProperty.call(HTMLElement.prototype, "popover");
     let studioOpen = false;
     let spectrumEnabled = storageGet(KEYS.SPECTRUM, "1") !== "0";
     let playbackSpeed = Math.max(0.5, Math.min(2, Number(storageGet(KEYS.SPEED, "1")) || 1));

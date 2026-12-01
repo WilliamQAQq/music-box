@@ -1,7 +1,8 @@
-const VERSION = "v50";
+const VERSION = "v51";
 const SHELL_CACHE = "music-box-shell-" + VERSION;
 const DATA_CACHE = "music-box-data-" + VERSION;
 const AUDIO_CACHE = "music-box-audio-v3";
+const AUDIO_META_CACHE = "music-box-audio-meta-v1";
 const AUDIO_LRU_KEY = "./__audio-lru-v1__";
 const MAX_CACHED_AUDIO = 18;
 const audioLruMap = new Map();
@@ -13,15 +14,15 @@ let audioLruPersistTimer = null;
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./js/theme-init.js?v=50",
-  "./style.css?v=50",
-  "./js/catalog-data.js?v=50",
-  "./js/user-state.js?v=50",
-  "./js/library-loader.js?v=50",
-  "./js/audio-fx.js?v=50",
-  "./js/lyrics.js?v=50",
-  "./js/studio-ui.js?v=50",
-  "./app.js?v=50",
+  "./js/theme-init.js?v=51",
+  "./style.css?v=51",
+  "./js/catalog-data.js?v=51",
+  "./js/user-state.js?v=51",
+  "./js/library-loader.js?v=51",
+  "./js/audio-fx.js?v=51",
+  "./js/lyrics.js?v=51",
+  "./js/studio-ui.js?v=51",
+  "./app.js?v=51",
   "./manifest.webmanifest",
 ];
 
@@ -34,7 +35,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  const keep = new Set([SHELL_CACHE, DATA_CACHE, AUDIO_CACHE]);
+  const keep = new Set([SHELL_CACHE, DATA_CACHE, AUDIO_CACHE, AUDIO_META_CACHE]);
   event.waitUntil(
     caches.keys().then((names) =>
       Promise.all(names.filter((n) => !keep.has(n)).map((n) => caches.delete(n)))
@@ -146,7 +147,7 @@ async function ensureLruHydrated() {
   if (audioLruHydratePromise) return audioLruHydratePromise;
   audioLruHydratePromise = (async () => {
     try {
-      const dataCache = await caches.open(DATA_CACHE);
+      const dataCache = await caches.open(AUDIO_META_CACHE);
       const res = await dataCache.match(AUDIO_LRU_KEY);
       if (res && res.ok) {
         const parsed = await res.json();
@@ -172,7 +173,7 @@ async function ensureLruHydrated() {
 
 async function persistAudioLru() {
   try {
-    const dataCache = await caches.open(DATA_CACHE);
+    const dataCache = await caches.open(AUDIO_META_CACHE);
     const payload = JSON.stringify({ tick: audioLruTick, entries: Array.from(audioLruMap.entries()) });
     await dataCache.put(AUDIO_LRU_KEY, new Response(payload, {
       status: 200,
@@ -299,6 +300,7 @@ self.addEventListener("message", (event) => {
       try {
         const parsedUrl = new URL(data.url, self.location.href);
         if (parsedUrl.origin !== self.location.origin) return;
+        await ensureLruHydrated();
         const absUrl = parsedUrl.href;
         const cache = await caches.open(AUDIO_CACHE);
         const existing = await cache.match(absUrl);
@@ -315,6 +317,7 @@ self.addEventListener("message", (event) => {
         if (headRes && (headRes.status === 404 || headRes.status === 410)) {
           audioLruMap.delete(absUrl);
           await cache.delete(absUrl);
+          await persistAudioLru();
           return;
         }
         if (hasCachedAudioMetadataChanged(existing, headRes)) {
@@ -339,7 +342,7 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       Promise.all([
         caches.delete(AUDIO_CACHE),
-        caches.open(DATA_CACHE).then((c) => c.delete(AUDIO_LRU_KEY)).catch(() => false),
+        caches.delete(AUDIO_META_CACHE),
       ]).then(() => {
         if (event.ports && event.ports[0]) event.ports[0].postMessage({ cleared: true });
       })

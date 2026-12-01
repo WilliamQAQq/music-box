@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -41,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v50", () => {
+test("HTML/SW/CSS structural invariants & asset version v51", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -49,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v50", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=50",
-    "js/catalog-data.js?v=50",
-    "js/user-state.js?v=50",
-    "js/library-loader.js?v=50",
-    "js/audio-fx.js?v=50",
-    "js/lyrics.js?v=50",
-    "js/studio-ui.js?v=50",
-    "app.js?v=50",
+    "js/theme-init.js?v=51",
+    "js/catalog-data.js?v=51",
+    "js/user-state.js?v=51",
+    "js/library-loader.js?v=51",
+    "js/audio-fx.js?v=51",
+    "js/lyrics.js?v=51",
+    "js/studio-ui.js?v=51",
+    "app.js?v=51",
   ];
 
   let lastPos = -1;
@@ -71,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v50", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=50"'), "index.html missing style.css?v=50");
+  assert.ok(html.includes('href="style.css?v=51"'), "index.html missing style.css?v=51");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -118,12 +119,12 @@ test("HTML/SW/CSS structural invariants & asset version v50", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v50";'), "sw.js VERSION must match v50");
+  assert.ok(sw.includes('const VERSION = "v51";'), "sw.js VERSION must match v51");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=50'), "index.html must reference ?v=50 assets");
+  assert.ok(html.includes('app.js?v=51'), "index.html must reference ?v=51 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
-  assert.ok(sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW restarts");
+  assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
   assert.ok(sw.includes("parsedUrl.origin !== self.location.origin"), "sw.js CACHE_TRACK must compare strict origin equality");
   assert.ok(!sw.includes('return caches.match("./index.html");\n}'), "staleWhileRevalidate must not fall back to HTML for JS/CSS assets");
   assert.equal(lyricsJs.includes("innerHTML"), false, "lyrics.js must use replaceChildren() instead of innerHTML");
@@ -148,7 +149,7 @@ test("HTML/SW/CSS structural invariants & asset version v50", () => {
   assert.equal(appJs.includes(".innerHTML"), false, "app.js must not use innerHTML");
   assert.ok(appJs.includes("e.isComposing || e.keyCode === 229"), "app.js must guard CJK IME composition on keydown");
   assert.ok(lyricsJs.includes("e.isComposing || e.keyCode === 229"), "lyrics.js must guard CJK IME composition on search keydown");
-  assert.ok(appJs.includes("order.toSorted("), "app.js must use non-mutating Array.prototype.toSorted()");
+  assert.ok(appJs.includes("order.slice().sort("), "app.js must use non-mutating slice().sort() for Safari compat");
   assert.ok(appJs.includes("playlist-play-btn") && lyricsJs.includes("lyric-line-btn"), "Track rows and timed lyrics must expose native sibling buttons instead of nested/non-button interactive li elements");
   assert.ok(sw.includes("touchAudioCacheEntry") && sw.includes("hasCachedAudioMetadataChanged"), "sw.js must refresh LRU order and revalidate cached audio metadata");
   assert.ok(css.includes("body::before") && css.includes("contain: strict"), "style.css must isolate fixed backdrop on body::before");
@@ -394,13 +395,40 @@ test("user-state: favorites, recent deduplication/cap, resume & A-B loop", () =>
 
 test("music.json & lyrics.json integrity on disk", () => {
   const musicList = JSON.parse(fs.readFileSync(path.join(ROOT, "music.json"), "utf8"));
-  assert.ok(Array.isArray(musicList) && musicList.length >= 232, "music.json should contain at least 232 tracks");
+  assert.ok(Array.isArray(musicList) && musicList.length >= 230, "music.json should contain at least 230 tracks");
   let missingAudio = 0;
+  let totalBytes = 0;
+  const bySize = new Map();
   for (const item of musicList) {
     assert.ok(item.url && item.title, "Track must have url and title");
-    if (!fs.existsSync(path.join(ROOT, item.url))) missingAudio++;
+    const fullPath = path.join(ROOT, item.url);
+    if (!fs.existsSync(fullPath)) {
+      missingAudio++;
+    } else {
+      const sz = fs.statSync(fullPath).size;
+      totalBytes += sz;
+      const list = bySize.get(sz) || [];
+      list.push(fullPath);
+      bySize.set(sz, list);
+    }
   }
   assert.equal(missingAudio, 0, "All music.json audio files must exist under repo root");
+  assert.ok(totalBytes < 995 * 1024 * 1024, `music/ total bytes (${totalBytes}) must stay under 995 MiB`);
+  const dupGroups = [];
+  for (const paths of bySize.values()) {
+    if (paths.length < 2) continue;
+    const byHash = new Map();
+    for (const p of paths) {
+      const h = crypto.createHash("md5").update(fs.readFileSync(p)).digest("hex");
+      const group = byHash.get(h) || [];
+      group.push(path.basename(p));
+      byHash.set(h, group);
+    }
+    for (const g of byHash.values()) {
+      if (g.length > 1) dupGroups.push(g);
+    }
+  }
+  assert.deepEqual(dupGroups, [], "music/ must not contain byte-identical duplicate audio files");
 
   const lyricsMap = JSON.parse(fs.readFileSync(path.join(ROOT, "lyrics.json"), "utf8"));
   assert.equal(typeof lyricsMap, "object");
@@ -1014,4 +1042,118 @@ test("v50 regression: shortcuts modal fallback uses the real app.js implementati
   ctx.api.close();
   assert.equal(ctx.api.isOpen(), false);
   assert.equal(modal.hidden, true);
+});
+
+test("v51 regression: sw.js AUDIO_META_CACHE persistence & cold-start CACHE_TRACK hydration", async () => {
+  const swCode = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  const cachesByName = new Map();
+  const ensureBucket = (name) => {
+    if (!cachesByName.has(name)) cachesByName.set(name, new Map());
+    return cachesByName.get(name);
+  };
+  // Pre-populate old v50 caches + surviving audio caches + cold-start LRU metadata
+  ensureBucket("music-box-shell-v50").set("./index.html", new Response("old shell"));
+  ensureBucket("music-box-data-v50").set("./music.json", new Response("[]"));
+  const audioBucket = ensureBucket("music-box-audio-v3");
+  const trackCurUrl = "https://williamqaqq.github.io/music-box/music/track-cur.mp3";
+  const trackOldUrl = "https://williamqaqq.github.io/music-box/music/track-old.mp3";
+  audioBucket.set(trackCurUrl, new Response("audio-bytes", {
+    status: 200,
+    headers: { etag: "\"v1\"", "content-length": "11" },
+  }));
+  ensureBucket("music-box-audio-meta-v1").set(
+    "./__audio-lru-v1__",
+    new Response(JSON.stringify({ tick: 5, entries: [[trackOldUrl, 5]] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })
+  );
+
+  const swHandlers = {};
+  const swCtx = {
+    location: { origin: "https://williamqaqq.github.io", href: "https://williamqaqq.github.io/music-box/sw.js" },
+    addEventListener: (ev, fn) => { swHandlers[ev] = fn; },
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+    caches: {
+      async open(name) {
+        const bucket = ensureBucket(name);
+        return {
+          match: async (req) => bucket.get(typeof req === "string" ? req : req.url),
+          put: async (req, res) => { bucket.set(typeof req === "string" ? req : req.url, res); },
+          delete: async (req) => bucket.delete(typeof req === "string" ? req : req.url),
+          keys: async () => Array.from(bucket.keys()).map((u) => new Request(u)),
+        };
+      },
+      keys: async () => Array.from(cachesByName.keys()),
+      delete: async (name) => cachesByName.delete(name),
+    },
+    fetch: async (_url, opts) => {
+      if (opts && opts.method === "HEAD") {
+        return new Response(null, { status: 200, headers: { etag: "\"v1\"", "content-length": "11" } });
+      }
+      return new Response("audio-bytes", { status: 200 });
+    },
+    Request,
+    Response,
+    Headers,
+    Blob,
+    URL,
+    Promise,
+    setTimeout,
+    clearTimeout,
+  };
+  swCtx.self = swCtx;
+  vm.createContext(swCtx);
+  vm.runInContext(swCode, swCtx, { filename: "sw.js" });
+
+  // 1. activate deletes v50 shell/data caches while preserving audio + audio-meta caches
+  const activateWaits = [];
+  swHandlers.activate({ waitUntil: (p) => activateWaits.push(p) });
+  await Promise.all(activateWaits);
+  assert.equal(cachesByName.has("music-box-shell-v50"), false, "old shell cache must be pruned");
+  assert.equal(cachesByName.has("music-box-data-v50"), false, "old data cache must be pruned");
+  assert.equal(cachesByName.has("music-box-audio-v3"), true, "AUDIO_CACHE must survive upgrade");
+  assert.equal(cachesByName.has("music-box-audio-meta-v1"), true, "AUDIO_META_CACHE must survive upgrade");
+
+  // 2. Cold-start CACHE_TRACK must hydrate existing LRU before touching & persisting
+  const msgWaits = [];
+  swHandlers.message({
+    data: { type: "CACHE_TRACK", url: "music/track-cur.mp3" },
+    waitUntil: (p) => msgWaits.push(p),
+  });
+  await Promise.all(msgWaits);
+  await swCtx.persistAudioLru();
+  const metaRes = ensureBucket("music-box-audio-meta-v1").get("./__audio-lru-v1__");
+  assert.ok(metaRes, "LRU metadata must be written to AUDIO_META_CACHE");
+  const metaJson = await metaRes.json();
+  const urls = new Map(metaJson.entries);
+  assert.ok(urls.has(trackOldUrl), "cold-start CACHE_TRACK must preserve pre-existing LRU entries");
+  assert.ok(urls.has(trackCurUrl), "cold-start CACHE_TRACK must record touched track");
+
+  // 3. CLEAR_AUDIO_CACHE deletes both AUDIO_CACHE and AUDIO_META_CACHE
+  const clearWaits = [];
+  swHandlers.message({
+    data: { type: "CLEAR_AUDIO_CACHE" },
+    waitUntil: (p) => clearWaits.push(p),
+  });
+  await Promise.all(clearWaits);
+  assert.equal(cachesByName.has("music-box-audio-v3"), false, "CLEAR_AUDIO_CACHE must delete AUDIO_CACHE");
+  assert.equal(cachesByName.has("music-box-audio-meta-v1"), false, "CLEAR_AUDIO_CACHE must delete AUDIO_META_CACHE");
+});
+
+test("v51 regression: frontend scripts avoid ES2022/ES2023+ Safari compat hazards", () => {
+  const jsFiles = [
+    "app.js",
+    "sw.js",
+    ...fs.readdirSync(path.join(ROOT, "js")).filter((f) => f.endsWith(".js")).map((f) => path.join("js", f)),
+  ];
+  const forbidden = /\.(toSorted|toSpliced|toReversed)\b|\bObject\.hasOwn\b/;
+  const hits = [];
+  for (const rel of jsFiles) {
+    const content = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    const m = content.match(forbidden);
+    if (m) hits.push(`${rel}: ${m[0]}`);
+  }
+  assert.deepEqual(hits, [], "Scripts must not use ES2022/ES2023+ APIs unsupported on older Safari/iPadOS");
 });

@@ -2051,7 +2051,7 @@
       } else if (filteredTracks.length && (cur === null || filteredTracks.indexOf(cur) !== -1)) {
         order = filteredTracks.slice();
       } else {
-        order = order.toSorted((a, b) => a - b);
+        order = order.slice().sort((a, b) => a - b);
       }
       pos = cur == null ? -1 : order.indexOf(cur);
     }
@@ -2306,17 +2306,17 @@
       toast("唱片库尚未就绪", true);
       return;
     }
+    const fellBackToAll = !filteredTracks.length;
     const basePool = filteredTracks.length ? filteredTracks.slice() : tracks.map((_, i) => i);
-    const curPosInPool = basePool.indexOf(currentIndex);
-    const candidates = (basePool.length > 1 && curPosInPool !== -1)
-      ? basePool.toSpliced(curPosInPool, 1)
+    const candidates = (basePool.length > 1 && basePool.indexOf(currentIndex) !== -1)
+      ? basePool.filter((idx) => idx !== currentIndex)
       : basePool;
     const pickedIdx = candidates[Math.floor(Math.random() * candidates.length)];
     order = arrangeOrder(basePool, pickedIdx);
     pos = order.indexOf(pickedIdx);
     errorStreak = 0;
     playAt(pos);
-    toast("\uD83C\uDFB2 随缘落针：《" + tracks[pickedIdx].title + "》");
+    toast("\uD83C\uDFB2 随缘落针：《" + tracks[pickedIdx].title + "》" + (fellBackToAll ? "（当前筛选无匹配，已从全馆随机）" : ""));
   }
 
   if (els.luckyPlayBtn) {

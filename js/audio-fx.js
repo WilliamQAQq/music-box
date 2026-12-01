@@ -10,6 +10,10 @@
   const TARGET_AMBIENT_BUFFER_RMS = 0.065;
   const BYPASS_DISCONNECT_DELAY_MS = 140;
 
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
   function safeDisconnect(fromNode, toNode) {
     if (!fromNode) return;
     try {
@@ -974,14 +978,14 @@
 
     const savedRadioTuning = safeParseJson(storageGet(KEYS.RADIO_TUNING, ""), {});
     const radioTuning = {
-      band: Object.hasOwn(RADIO_BAND_PROFILES, savedRadioTuning.band) ? savedRadioTuning.band : "sw",
-      noiseMode: Object.hasOwn(RADIO_NOISE_PROFILES, savedRadioTuning.noiseMode) ? savedRadioTuning.noiseMode : "qrn",
+      band: hasOwn(RADIO_BAND_PROFILES, savedRadioTuning.band) ? savedRadioTuning.band : "sw",
+      noiseMode: hasOwn(RADIO_NOISE_PROFILES, savedRadioTuning.noiseMode) ? savedRadioTuning.noiseMode : "qrn",
       noiseLevel: clampNum(savedRadioTuning.noiseLevel, 0, 2.0, 1.0),
     };
 
     const savedAmbient = safeParseJson(storageGet(KEYS.AMBIENT, ""), {});
     const ambientState = {
-      mode: Object.hasOwn(AMBIENT_PROFILES, savedAmbient.mode) ? savedAmbient.mode : "off",
+      mode: hasOwn(AMBIENT_PROFILES, savedAmbient.mode) ? savedAmbient.mode : "off",
       level: clampNum(savedAmbient.level, 0.1, 2.0, 1.0),
     };
 
@@ -1039,7 +1043,7 @@
     }
 
     function isAmbientActive() {
-      return ambientState.mode !== "off" && Object.hasOwn(AMBIENT_PROFILES, ambientState.mode);
+      return ambientState.mode !== "off" && hasOwn(AMBIENT_PROFILES, ambientState.mode);
     }
 
     function isPreampOrBoostActive() {
@@ -1704,7 +1708,7 @@
     }
 
     function getRadioNoiseBuffer(mode) {
-      const m = Object.hasOwn(RADIO_NOISE_PROFILES, mode) ? mode : "qrn";
+      const m = hasOwn(RADIO_NOISE_PROFILES, mode) ? mode : "qrn";
       if (m === "clean") return null;
       if (!radioNoiseBuffers[m]) {
         radioNoiseBuffers[m] = createRadioStaticBuffer(audioCtx, m);
@@ -2003,7 +2007,7 @@
     }
 
     function getAmbientBuffer(mode) {
-      if (!Object.hasOwn(AMBIENT_PROFILES, mode) || mode === "off") return null;
+      if (!hasOwn(AMBIENT_PROFILES, mode) || mode === "off") return null;
       if (!ambientBuffers[mode]) {
         ambientBuffers[mode] = createAmbientBuffer(audioCtx, mode);
       }
@@ -2403,7 +2407,7 @@
     }
 
     function setRadioBand(bandId, showToast) {
-      if (!Object.hasOwn(RADIO_BAND_PROFILES, bandId)) return getRadioTuning();
+      if (!hasOwn(RADIO_BAND_PROFILES, bandId)) return getRadioTuning();
       radioTuning.band = bandId;
       persistRadioTuning();
       if (!radioFxEnabled && showToast) {
@@ -2423,7 +2427,7 @@
     }
 
     function setRadioNoiseMode(modeId, showToast) {
-      if (!Object.hasOwn(RADIO_NOISE_PROFILES, modeId)) return getRadioTuning();
+      if (!hasOwn(RADIO_NOISE_PROFILES, modeId)) return getRadioTuning();
       radioTuning.noiseMode = modeId;
       persistRadioTuning();
       if (!radioFxEnabled && showToast) {
@@ -2469,7 +2473,7 @@
     }
 
     function setAmbientMode(modeId, showToast) {
-      if (!Object.hasOwn(AMBIENT_PROFILES, modeId)) return getAmbientState();
+      if (!hasOwn(AMBIENT_PROFILES, modeId)) return getAmbientState();
       ambientState.mode = modeId;
       persistAmbientState();
       if (!audio.paused && isAmbientActive()) {
