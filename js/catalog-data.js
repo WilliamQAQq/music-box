@@ -31,6 +31,110 @@
 
   const COLLECTION_FAVORITES = "__favorites__";
   const COLLECTION_RECENT = "__recent__";
+  const COLLECTION_ALBUM_PREFIX = "__album__:";
+
+  const LAUFEY_ALBUMS = [
+    {
+      id: "A Matter of Time: The Final Hour",
+      year: "2026",
+      zh: "第三张录音室专辑 · 终章豪华版",
+      seal: "#3c5b7c",
+      desc: "2026 年格莱美获奖专辑《A Matter of Time》豪华终章版，收录全部 19 首正辑与新增曲目。",
+      aliases: ["a matter of time", "a matter of time: the final hour"],
+    },
+    {
+      id: "A Night At The Symphony: Live at the Hollywood Bowl",
+      year: "2024",
+      zh: "洛杉矶爱乐乐团 · 好莱坞碗交响现场",
+      seal: "#7c2d3e",
+      desc: "携手洛杉矶爱乐乐团在好莱坞碗露天剧场录制的 15 首大型交响爵士现场。",
+      aliases: ["a night at the symphony: live at the hollywood bowl", "a night at the symphony: hollywood bowl"],
+    },
+    {
+      id: "Bewitched: The Goddess Edition",
+      year: "2024",
+      zh: "格莱美最佳传统流行专辑 · 女神豪华版",
+      seal: "#5b3a6e",
+      desc: "第 66 届格莱美获奖大碟《Bewitched》扩充女神版，收录《From The Start》《Goddess》等 18 首。",
+      aliases: ["bewitched", "bewitched: the goddess edition"],
+    },
+    {
+      id: "A Night At The Symphony",
+      year: "2023",
+      zh: "冰岛交响乐团 · 雷克雅未克音乐厅现场",
+      seal: "#a84a5c",
+      desc: "回到家乡雷克雅未克 Harpa 音乐厅，与冰岛交响乐团联袂演绎的 14 首典藏现场。",
+      aliases: ["a night at the symphony"],
+    },
+    {
+      id: "A Very Laufey Holiday",
+      year: "2022–2025",
+      zh: "圣诞冬日炉火爵士特辑",
+      seal: "#9c2b2b",
+      desc: "融合经典圣诞金曲与诺拉·琼斯、dodie 合唱冬日暖曲的节庆特别典藏。",
+      aliases: ["a very laufey holiday", "christmas with you"],
+    },
+    {
+      id: "Everything I Know About Love (Deluxe)",
+      year: "2022",
+      zh: "首张录音室专辑 · 豪华版",
+      seal: "#b8763e",
+      desc: "2022 年首张录音室大碟豪华版，完整收录《Valentine》《Falling Behind》等 16 首。",
+      aliases: ["everything i know about love", "everything i know about love (deluxe)", "everything i know about love (deluxe edition)"],
+    },
+    {
+      id: "The Reykjavík Sessions",
+      year: "2022",
+      zh: "冰岛家乡原声独奏现场 EP",
+      seal: "#4a7378",
+      desc: "在冰岛雷克雅未克一遍录制完成的 6 首原声木吉他与大提琴纯净现场。",
+      aliases: ["the reykjavík sessions", "the reykjavik sessions"],
+    },
+    {
+      id: "Typical of Me",
+      year: "2021",
+      zh: "首张个人出道 EP",
+      seal: "#9c6d42",
+      desc: "2021 年出道首张迷你专辑，奠定复古爵士与卧室民谣交织的个人美学。",
+      aliases: ["typical of me", "typical of me ep"],
+    },
+    {
+      id: "Laufey · Singles & Collaborations",
+      year: "2021–2025",
+      zh: "独立单曲、弦乐重制与跨界合作",
+      seal: "#7a5c3a",
+      desc: "未收入正辑的独立单曲、爱乐管弦合作曲与弦乐四重奏重制版本。",
+      aliases: ["singles & collaborations", "laufey · singles & collaborations"],
+    },
+  ];
+
+  const LAUFEY_ALBUM_META = new Map(LAUFEY_ALBUMS.map((a) => [a.id, a]));
+  const LAUFEY_ALBUM_RANK = new Map(LAUFEY_ALBUMS.map((a, idx) => [a.id, idx]));
+  const LAUFEY_ALBUM_ALIAS_MAP = new Map();
+  LAUFEY_ALBUMS.forEach((a) => {
+    LAUFEY_ALBUM_ALIAS_MAP.set(a.id.toLowerCase(), a.id);
+    if (Array.isArray(a.aliases)) {
+      a.aliases.forEach((al) => LAUFEY_ALBUM_ALIAS_MAP.set(String(al).toLowerCase(), a.id));
+    }
+  });
+
+  function isLaufeyTrack(track) {
+    if (!track || typeof track !== "object") return false;
+    return /\blaufey\b/i.test(String(track.artist || ""));
+  }
+
+  function canonicalLaufeyAlbum(track) {
+    if (!track) return "Laufey · Singles & Collaborations";
+    const raw = String(track.album || "").trim();
+    if (!raw || raw.toLowerCase() === "unknown album") return "Laufey · Singles & Collaborations";
+    const mapped = LAUFEY_ALBUM_ALIAS_MAP.get(raw.toLowerCase());
+    if (mapped) return mapped;
+    return LAUFEY_ALBUM_META.has(raw) ? raw : "Laufey · Singles & Collaborations";
+  }
+
+  function laufeyAlbumRank(albumId) {
+    return LAUFEY_ALBUM_RANK.has(albumId) ? LAUFEY_ALBUM_RANK.get(albumId) : 999;
+  }
 
   const AUDIO_EXTS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "webm"];
   const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp", "gif"];
@@ -663,7 +767,7 @@
       [h1, h2] = hashStringPair(
         h1,
         h2,
-        "\x01" + canonicalTrackKey(t.url || "") + "\x02" + (t.title || "") + "\x02" + (t.artist || "") + "\x02" + (t.album || "") + "\x02" + (t.genre || "") + "\x02" + canonicalTrackKey(t.cover || "")
+        "\x01" + canonicalTrackKey(t.url || "") + "\x02" + (t.title || "") + "\x02" + (t.artist || "") + "\x02" + (t.album || "") + "\x02" + (t.genre || "") + "\x02" + canonicalTrackKey(t.cover || "") + "\x02" + (t.trackNo || "") + "\x02" + (t.year || "")
       );
     }
     cEntries.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -909,7 +1013,9 @@
     const artist = String(item.artist || "");
     const title = String(item.title || fallbackName);
     const genre = inferGenre(artist, item.genre, rawPath || rawUrl);
-    return {
+    const trackNo = Number(item.trackNo) || 0;
+    const year = item.year ? String(item.year) : "";
+    const out = {
       name: String(item.name || fallbackName),
       path: rawPath || rawUrl,
       url: finalUrl,
@@ -921,12 +1027,18 @@
       cover: finalCover,
       source: "r2",
     };
+    if (trackNo > 0) out.trackNo = trackNo;
+    if (year) out.year = year;
+    return out;
   }
 
   ns.catalog = {
     KEYS,
     COLLECTION_FAVORITES,
     COLLECTION_RECENT,
+    COLLECTION_ALBUM_PREFIX,
+    LAUFEY_ALBUMS,
+    LAUFEY_ALBUM_META,
     AUDIO_EXTS,
     IMAGE_EXTS,
     COVER_NAMES,
@@ -937,6 +1049,9 @@
     inferGenre,
     genreRank,
     genreCategory,
+    isLaufeyTrack,
+    canonicalLaufeyAlbum,
+    laufeyAlbumRank,
     buildSearchKey,
     tokenizeQuery,
     matchesSearchTokens,

@@ -486,6 +486,47 @@ def read_tags_and_info(path):
         return "", "", "", "", 0, ""
 
 
+SYMPHONY_TRACK_ORDER = {
+    "fragile - live at the symphony": 1,
+    "valentine - live at the symphony": 2,
+    "dear soulmate - live at the symphony": 3,
+    "i wish you love - live at the symphony": 4,
+    "night light - live at the symphony": 5,
+    "ég veit þú kemur - live at the symphony": 6,
+    "falling behind - live at the symphony": 7,
+    "best friend - live at the symphony": 8,
+    "like the movies - live at the symphony": 9,
+    "the nearness of you - live at the symphony": 10,
+    "let you break my heart again - live at the symphony": 11,
+    "what love will do to you - live at the symphony": 12,
+    "beautiful stranger - live at the symphony": 13,
+    "everytime we say goodbye - live at the symphony": 14,
+}
+
+
+def read_track_extra_tags(path):
+    """Read optional integer trackNo and 4-digit year from ID3 tags."""
+    try:
+        import mutagen
+        t = mutagen.File(path, easy=True)
+        if t is None or not getattr(t, "tags", None):
+            return 0, ""
+        raw_trk = str((t.tags.get("tracknumber") or [""])[0]).strip()
+        trk_no = 0
+        if raw_trk:
+            m_trk = re.match(r"^(\d+)", raw_trk)
+            if m_trk:
+                trk_no = int(m_trk.group(1))
+        raw_date = str((t.tags.get("date") or t.tags.get("year") or [""])[0]).strip()
+        year = ""
+        m_yr = re.search(r"\b(19\d{2}|20\d{2})\b", raw_date)
+        if m_yr:
+            year = m_yr.group(1)
+        return trk_no, year
+    except Exception:
+        return 0, ""
+
+
 def parse_stem_artist_title(fname, artist="", title=""):
     """Fallback artist/title extraction from filename when ID3 tags are absent."""
     stem = os.path.splitext(fname)[0]
@@ -714,15 +755,25 @@ def main():
                 full_path = os.path.join(root, fname)
                 artist, album, title, raw_genre, dur, embedded_lrc = read_tags_and_info(full_path)
                 artist, title = parse_stem_artist_title(fname, artist, title)
+                trk_no, year = read_track_extra_tags(full_path)
+                if not trk_no and album.lower() == "a night at the symphony":
+                    trk_no = SYMPHONY_TRACK_ORDER.get(title.lower(), 0)
+                    if not year:
+                        year = "2023"
                 genre = resolve_genre(fname, artist, raw_genre)
-                tracks.append({
+                entry = {
                     "title": title,
                     "artist": artist,
                     "album": album,
                     "genre": genre,
                     "url": rel,
                     "dir": d,
-                })
+                }
+                if trk_no > 0:
+                    entry["trackNo"] = trk_no
+                if year:
+                    entry["year"] = year
+                tracks.append(entry)
 
                 # Sidecar .lrc next to audio overrides or populates lyrics
                 sidecar = os.path.splitext(full_path)[0] + ".lrc"

@@ -10,6 +10,7 @@ Examples:
   python cloudflare-r2/sync_r2.py --dir r2_music --prune --no-online
 """
 import argparse
+import concurrent.futures
 import hashlib
 import importlib.util
 import json
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from datetime import datetime, timezone
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -147,16 +149,32 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
             if ext in gen_music.AUDIO_EXTS:
                 embedded_lrc = ""
                 dur = 0
+                stem_path = os.path.splitext(full_path)[0]
+                sidecar_json = stem_path + ".lyrics.json"
+                sidecar_lrc = stem_path + ".lrc"
+                sidecar_tlrc = stem_path + ".tlyric.lrc"
+                sidecar_sig = []
+                for sc_name, sc_path in (("json", sidecar_json), ("lrc", sidecar_lrc), ("tlrc", sidecar_tlrc)):
+                    if os.path.isfile(sc_path):
+                        try:
+                            sidecar_sig.append([sc_name, getattr(os.stat(sc_path), "st_mtime_ns", int(os.path.getmtime(sc_path) * 1e9))])
+                        except OSError:
+                            pass
+                sidecar_unchanged = prev_entry.get("sidecar_sig", []) == sidecar_sig if isinstance(prev_entry, dict) else False
+
                 if stat_hit and isinstance(prev_entry.get("track"), dict):
                     saved_track = prev_entry["track"]
                     artist = str(saved_track.get("artist", ""))
                     album = str(saved_track.get("album", ""))
                     title = str(saved_track.get("title", ""))
                     genre = str(saved_track.get("genre", ""))
+                    trk_no = int(saved_track.get("trackNo") or 0)
+                    year = str(saved_track.get("year") or "")
                     digest = prev_entry["sha256"]
                 else:
                     artist, album, title, raw_genre, dur, embedded_lrc = gen_music.read_tags_and_info(full_path)
                     artist, title = gen_music.parse_stem_artist_title(fname, artist, title)
+                    trk_no, year = gen_music.read_track_extra_tags(full_path)
 
                     genre = gen_music.resolve_genre(fname, artist, raw_genre)
                     if genre == "其他典藏" and rel_dir:
@@ -175,19 +193,32 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
                     "url": rel_key,
                     "dir": rel_dir,
                 }
+                if trk_no > 0:
+                    track_obj["trackNo"] = trk_no
+                if year:
+                    track_obj["year"] = year
                 tracks.append(track_obj)
                 media_files[rel_key] = (full_path, ext, digest)
 
-                sidecar = os.path.splitext(full_path)[0] + ".lrc"
-                if os.path.isfile(sidecar):
-                    with open(sidecar, "r", encoding="utf-8", errors="replace") as sf:
-                        new_lyrics[rel_key] = {"type": "synced", "lrc": gen_music.clean_lrc_text(sf.read())}
+                if os.path.isfile(sidecar_json):
+                    sc_data = load_json_safe(sidecar_json, {})
+                    if sc_data and isinstance(sc_data, dict) and sc_data.get("type"):
+                        new_lyrics[rel_key] = sc_data
+                elif os.path.isfile(sidecar_lrc):
+                    with open(sidecar_lrc, "r", encoding="utf-8", errors="replace") as sf:
+                        l_entry = {"type": "synced", "lrc": gen_music.clean_lrc_text(sf.read())}
+                    if os.path.isfile(sidecar_tlrc):
+                        with open(sidecar_tlrc, "r", encoding="utf-8", errors="replace") as tf:
+                            tl_txt = gen_music.clean_lrc_text(tf.read())
+                            if tl_txt:
+                                l_entry["tlyric"] = tl_txt
+                    new_lyrics[rel_key] = l_entry
+                elif stat_hit and sidecar_unchanged and isinstance(prev_entry.get("lyric"), dict):
+                    new_lyrics[rel_key] = prev_entry["lyric"]
                 elif rel_key in existing_lyrics:
                     new_lyrics[rel_key] = existing_lyrics[rel_key]
                 elif ("music/" + rel_key) in existing_lyrics:
                     new_lyrics[rel_key] = existing_lyrics["music/" + rel_key]
-                elif stat_hit and isinstance(prev_entry.get("lyric"), dict):
-                    new_lyrics[rel_key] = prev_entry["lyric"]
                 elif embedded_lrc:
                     new_lyrics[rel_key] = {"type": "synced", "lrc": gen_music.clean_lrc_text(embedded_lrc)}
                 elif not no_online:
@@ -200,16 +231,22 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
                         if fetched:
                             new_lyrics[rel_key] = fetched
 
+                meta_track = {
+                    "artist": artist,
+                    "album": album,
+                    "title": title,
+                    "genre": genre,
+                }
+                if trk_no > 0:
+                    meta_track["trackNo"] = trk_no
+                if year:
+                    meta_track["year"] = year
                 next_meta[rel_key] = {
                     "size": file_size,
                     "mtime_ns": file_mtime_ns,
                     "sha256": digest,
-                    "track": {
-                        "artist": artist,
-                        "album": album,
-                        "title": title,
-                        "genre": genre,
-                    },
+                    "sidecar_sig": sidecar_sig,
+                    "track": meta_track,
                 }
                 if rel_key in new_lyrics:
                     next_meta[rel_key]["lyric"] = new_lyrics[rel_key]
@@ -261,6 +298,7 @@ def main(argv=None):
     parser.add_argument("--publish-empty", action="store_true", help="Upload empty manifest.json / lyrics.json when dir is empty or absent")
     parser.add_argument("--max-storage-gb", type=float, default=8.0, help="Hard 80%% free-tier storage cap in GiB (default: 8.0 GiB of 10 GiB)")
     parser.add_argument("--skip-kv", action="store_true", help="Skip pushing storage byte count to Workers KV quota:storage:v1")
+    parser.add_argument("--workers", type=int, default=6, help="Concurrent R2 upload workers (default: 6)")
     args = parser.parse_args(argv)
 
     root_dir = os.path.abspath(args.dir)
@@ -322,27 +360,45 @@ def main(argv=None):
     config_flags = ["--config", args.config] if os.path.isfile(args.config) else []
 
     next_files = dict(prev_files)
-    try:
-        for idx, (rel_key, abs_path, mime, digest) in enumerate(to_upload, start=1):
-            print(f"[{idx}/{len(to_upload)}] Uploading {rel_key} ({mime})...")
-            run_wrangler(
-                wrangler_cmd,
-                config_flags
-                + [
-                    "r2",
-                    "object",
-                    "put",
-                    f"{args.bucket}/{rel_key}",
-                    "--file",
-                    abs_path,
-                    "--ct",
-                    mime,
-                    "--cc",
-                    "public, max-age=86400",
-                    "--remote",
-                ],
-            )
+    state_lock = threading.Lock()
+    uploaded_counter = 0
+    total_upload_count = len(to_upload)
+
+    def upload_one(item):
+        nonlocal uploaded_counter
+        rel_key, abs_path, mime, digest = item
+        run_wrangler(
+            wrangler_cmd,
+            config_flags
+            + [
+                "r2",
+                "object",
+                "put",
+                f"{args.bucket}/{rel_key}",
+                "--file",
+                abs_path,
+                "--ct",
+                mime,
+                "--cc",
+                "public, max-age=86400",
+                "--remote",
+            ],
+        )
+        with state_lock:
             next_files[rel_key] = digest
+            uploaded_counter += 1
+            print(f"[{uploaded_counter}/{total_upload_count}] Uploaded {rel_key} ({mime})")
+            if os.path.isdir(root_dir) and uploaded_counter % 10 == 0:
+                with open(state_path, "w", encoding="utf-8", newline="\n") as sf:
+                    json.dump({"files": next_files, "meta": next_meta}, sf, ensure_ascii=False, indent=2)
+
+    try:
+        if to_upload:
+            workers = max(1, min(12, int(args.workers or 6)))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(upload_one, item) for item in to_upload]
+                for fut in concurrent.futures.as_completed(futs):
+                    fut.result()
 
         for rel_key in to_prune:
             print(f"Pruning remote object {rel_key}...")

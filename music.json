@@ -21,7 +21,9 @@
     "album": "Silent Hill 2 OST",
     "genre": "暗夜怪谈 · 模拟恐怖",
     "url": "music/Akira Yamaoka - Promise (Reprise).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 6,
+    "year": "2001"
   },
   {
     "title": "Midnight, the Stars and You (1934)",
@@ -77,7 +79,8 @@
     "album": "Chopin: Nocturnes",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Arthur Rubinstein - Chopin Nocturne in E-flat major Op. 9 No. 2.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2
   },
   {
     "title": "Интернационал (国际歌 - 1944)",
@@ -109,7 +112,9 @@
     "album": "Canon In D (Piano & Cello)",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Benny Martin, The Wong Janice - Canon In D - Piano & Cello (SPOTISAVER).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2019"
   },
   {
     "title": "Preußens Gloria (普鲁士荣誉进行曲)",
@@ -117,7 +122,8 @@
     "album": "Königlich Preußische Armeemärsche",
     "genre": "国歌军乐 · 德国",
     "url": "music/Berliner Harmonie Orchester - Preussens Gloria.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1
   },
   {
     "title": "deep in it",
@@ -197,7 +203,8 @@
     "album": "Geogaddi",
     "genre": "暗夜怪谈 · 模拟恐怖",
     "url": "music/Boards of Canada - Beware the Friendly Stranger.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 3
   },
   {
     "title": "Gyroscope",
@@ -205,7 +212,9 @@
     "album": "Geogaddi",
     "genre": "暗夜怪谈 · 模拟恐怖",
     "url": "music/Boards of Canada - Gyroscope.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 4,
+    "year": "2002"
   },
   {
     "title": "Chan Chan",
@@ -229,7 +238,9 @@
     "album": "Las Canciones de Carlos Gardel",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Carlos Gardel - Por Una Cabeza (SPOTISAVER).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2024"
   },
   {
     "title": "But Not For Me - Vocal Version",
@@ -261,7 +272,9 @@
     "album": "世界民谣 · 万国乡音",
     "genre": "世界民谣 · 万国乡音",
     "url": "music/Compay Segundo - Guajira Guantanamera (关塔那摩姑娘 · 古巴民谣).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2013"
   },
   {
     "title": "Land of Hope and Glory (希望与荣耀之地)",
@@ -357,7 +370,8 @@
     "album": "Verdi: La Traviata",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Enrico Caruso, Alma Gluck - Verdi La Traviata Brindisi.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1
   },
   {
     "title": "Gymnopédie No. 1",
@@ -365,7 +379,9 @@
     "album": "Erik Satie & Friends",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Erik Satie, Philippe Entremont - Gymnopédie No. 1 (SPOTISAVER).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2016"
   },
   {
     "title": "I'd Rather Go Blind",
@@ -405,7 +421,8 @@
     "album": "Russian Salon Romances",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Feodor Chaliapin - Dark Eyes (Очи чёрные).mp3",
-    "dir": "music"
+    "dir": "music",
+    "year": "1926"
   },
   {
     "title": "Francis Shaw - Military March (SkySound7.com)",
@@ -445,7 +462,8 @@
     "album": "Chants de la Résistance Française 1943",
     "genre": "国歌军乐 · 法国",
     "url": "music/Germaine Sablon - Le Chant des Partisans.mp3",
-    "dir": "music"
+    "dir": "music",
+    "year": "2001"
   },
   {
     "title": "In the Mood",
@@ -485,7 +503,8 @@
     "album": "国歌军乐特辑",
     "genre": "国歌军乐 · 德国",
     "url": "music/Historische Aufnahme - Die Wacht am Rhein (莱茵河卫兵).mp3",
-    "dir": "music"
+    "dir": "music",
+    "year": "2025"
   },
   {
     "title": "Heil dir im Siegerkranz (胜利者桂冠万岁)",
@@ -517,7 +536,8 @@
     "album": "Historical Japanese Ceremonial Marches",
     "genre": "国歌军乐 · 日本",
     "url": "music/Imperial Ensemble - Japanese National March.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1
   },
   {
     "title": "Six Forty Seven",
@@ -565,7 +585,8 @@
     "album": "American Military Marches",
     "genre": "国歌军乐 · 美国",
     "url": "music/John Philip Sousa - The Stars and Stripes Forever.mp3",
-    "dir": "music"
+    "dir": "music",
+    "year": "1976"
   },
   {
     "title": "Unter dem Doppeladler (双鹰旗下进行曲)",
@@ -629,7 +650,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Beautiful Stranger - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 13,
+    "year": "2023"
   },
   {
     "title": "Best Friend - Live at The Symphony",
@@ -637,7 +660,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Best Friend - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 8,
+    "year": "2023"
   },
   {
     "title": "Dear Soulmate - Live at The Symphony",
@@ -645,7 +670,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Dear Soulmate - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 3,
+    "year": "2023"
   },
   {
     "title": "Everytime We Say Goodbye - Live at The Symphony",
@@ -653,7 +680,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Everytime We Say Goodbye - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 14,
+    "year": "2023"
   },
   {
     "title": "Falling Behind - Live at The Symphony",
@@ -661,7 +690,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Falling Behind - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 7,
+    "year": "2023"
   },
   {
     "title": "Fragile - Live at The Symphony",
@@ -669,7 +700,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Fragile - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2023"
   },
   {
     "title": "I Wish You Love - Live at The Symphony",
@@ -677,7 +710,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/I Wish You Love - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 4,
+    "year": "2023"
   },
   {
     "title": "Let You Break My Heart Again - Live at The Symphony",
@@ -685,7 +720,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Let You Break My Heart Again - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 11,
+    "year": "2023"
   },
   {
     "title": "Like the Movies - Live at The Symphony",
@@ -693,7 +730,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Like the Movies - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 9,
+    "year": "2023"
   },
   {
     "title": "Night Light - Live at The Symphony",
@@ -701,7 +740,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Night Light - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 5,
+    "year": "2023"
   },
   {
     "title": "The Nearness of You - Live at The Symphony",
@@ -709,7 +750,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/The Nearness of You - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 10,
+    "year": "2023"
   },
   {
     "title": "Valentine - Live at The Symphony",
@@ -717,7 +760,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Valentine - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2,
+    "year": "2023"
   },
   {
     "title": "What Love Will Do to You - Live at The Symphony",
@@ -725,7 +770,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/What Love Will Do to You - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 12,
+    "year": "2023"
   },
   {
     "title": "Ég Veit Þú Kemur - Live at The Symphony",
@@ -733,7 +780,9 @@
     "album": "A Night At The Symphony",
     "genre": "交响爵士 · 浪漫夜曲",
     "url": "music/Ég Veit Þú Kemur - Live at The Symphony_spotdown.org.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 6,
+    "year": "2023"
   },
   {
     "title": "跳楼机",
@@ -749,7 +798,8 @@
     "album": "Marches et Chants Révolutionnaires Français",
     "genre": "国歌军乐 · 法国",
     "url": "music/Le Choeur des Enfants de Montmartre - La Marseillaise.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 5
   },
   {
     "title": "Le Chant des Girondins (吉伦特派人之歌)",
@@ -757,7 +807,8 @@
     "album": "Marches et Chants Révolutionnaires Français",
     "genre": "国歌军乐 · 法国",
     "url": "music/Le Choeur des Enfants de Montmartre - Le Chant des Girondins.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 4
   },
   {
     "title": "Le Régiment de Sambre-et-Meuse (桑布尔与默兹进行曲)",
@@ -765,7 +816,8 @@
     "album": "Marches et Chants Révolutionnaires Français",
     "genre": "国歌军乐 · 法国",
     "url": "music/Le Choeur des Enfants de Montmartre - Le Regiment de Sambre et Meuse.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 3
   },
   {
     "title": "Marche Lorraine (洛林进行曲)",
@@ -773,7 +825,8 @@
     "album": "Marches et Chants Révolutionnaires Français",
     "genre": "国歌军乐 · 法国",
     "url": "music/Le Choeur des Enfants de Montmartre - Marche Lorraine.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2
   },
   {
     "title": "These Foolish Things - Remastered 1995",
@@ -829,7 +882,9 @@
     "album": "Puccini: Turandot",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Luciano Pavarotti - Turandot Nessun Dorma.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2008"
   },
   {
     "title": "Moonlight Sonata, Op. 27 No. 2: I. Adagio sostenuto",
@@ -1005,7 +1060,9 @@
     "album": "Золотая коллекция",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Pyotr Leshchenko - Бессарабянка (SPOTISAVER).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2017"
   },
   {
     "title": "APT.",
@@ -1149,7 +1206,9 @@
     "album": "Everywhere at the End of Time (Stage 1)",
     "genre": "暗夜怪谈 · 模拟恐怖",
     "url": "music/The Caretaker - We Don't Have Many Days.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2,
+    "year": "2016"
   },
   {
     "title": "Loch Lomond (罗梦湖畔 · 苏格兰民谣)",
@@ -1173,7 +1232,8 @@
     "album": "Soviet Red Army Songs",
     "genre": "国歌军乐 · 俄罗斯",
     "url": "music/The Red Army Choir - Along the Vales and Hills.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2
   },
   {
     "title": "Farewell of Slavianka (告别斯拉夫少女)",
@@ -1205,7 +1265,8 @@
     "album": "Soviet Red Army Songs",
     "genre": "国歌军乐 · 俄罗斯",
     "url": "music/The Red Army Choir - Polyushko-polye.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 18
   },
   {
     "title": "State Anthem of the Soviet Union (牢不可破的联盟)",
@@ -1213,7 +1274,8 @@
     "album": "Soviet & Russian Patriotic Hymns",
     "genre": "国歌军乐 · 俄罗斯",
     "url": "music/The Red Army Choir - State Anthem of the Soviet Union.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1
   },
   {
     "title": "The Sacred War (神圣的战争 / Священная война)",
@@ -1229,7 +1291,9 @@
     "album": "Антология, Часть №1",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/The Red Army Choir - Коробейники (SPOTISAVER).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2019"
   },
   {
     "title": "Battle Hymn of the Republic (共和国战歌)",
@@ -1237,7 +1301,8 @@
     "album": "God Bless America",
     "genre": "国歌军乐 · 美国",
     "url": "music/The Sandpiper Chorus - Battle Hymn of the Republic.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 8
   },
   {
     "title": "The Caissons Go Rolling Along (战车向前进 - 陆军军歌)",
@@ -1245,7 +1310,8 @@
     "album": "God Bless America",
     "genre": "国歌军乐 · 美国",
     "url": "music/The Sandpiper Chorus - The Caissons Go Rolling Along.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2
   },
   {
     "title": "The Marines' Hymn (海军陆战队赞歌)",
@@ -1253,7 +1319,8 @@
     "album": "God Bless America",
     "genre": "国歌军乐 · 美国",
     "url": "music/The Sandpiper Chorus - The Marines' Hymn (Halls of Montezuma).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 5
   },
   {
     "title": "The Star-Spangled Banner (星条旗之歌)",
@@ -1277,7 +1344,8 @@
     "album": "Historische Deutsche Militärmärsche",
     "genre": "国歌军乐 · 德国",
     "url": "music/Trompeterkorps des Kavallerie-Regiments 6 - Der Hohenfriedberger Marsch.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1
   },
   {
     "title": "Rule, Britannia! (统治吧，不列颠尼亚)",
@@ -1293,7 +1361,8 @@
     "album": "国歌军乐特辑",
     "genre": "国歌军乐 · 美国",
     "url": "music/United States Marine Band - El Capitan (上尉进行曲).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 52
   },
   {
     "title": "Semper Fidelis (永远忠诚)",
@@ -1301,7 +1370,9 @@
     "album": "国歌军乐特辑",
     "genre": "国歌军乐 · 美国",
     "url": "music/United States Marine Band - Semper Fidelis (永远忠诚).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 34,
+    "year": "2016"
   },
   {
     "title": "The Liberty Bell (自由钟进行曲)",
@@ -1309,7 +1380,8 @@
     "album": "国歌军乐特辑",
     "genre": "国歌军乐 · 美国",
     "url": "music/United States Marine Band - The Liberty Bell (自由钟进行曲).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 48
   },
   {
     "title": "The Washington Post (华盛顿邮报进行曲)",
@@ -1317,7 +1389,8 @@
     "album": "国歌军乐特辑",
     "genre": "国歌军乐 · 美国",
     "url": "music/United States Marine Band - The Washington Post (华盛顿邮报进行曲).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 38
   },
   {
     "title": "Yorckscher Marsch (约克进行曲)",
@@ -1341,7 +1414,8 @@
     "album": "1939 Wartime Broadcast Archive",
     "genre": "暗夜怪谈 · 模拟恐怖",
     "url": "music/Vera Lynn - We'll Meet Again.mp3",
-    "dir": "music"
+    "dir": "music",
+    "year": "1953"
   },
   {
     "title": "食人夢",
@@ -1477,7 +1551,9 @@
     "album": "Когда мы покидали свой родимый край...",
     "genre": "古典沙龙 · 剧场礼乐",
     "url": "music/Юрий Щербаков - Прощальное танго (SPOTISAVER).mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 1,
+    "year": "2020"
   },
   {
     "title": "漫步人生路",
@@ -1541,7 +1617,8 @@
     "album": "黄河大合唱",
     "genre": "国歌军乐 · 中国",
     "url": "music/中央乐团合唱团 - 保卫黄河.mp3",
-    "dir": "music"
+    "dir": "music",
+    "trackNo": 2
   },
   {
     "title": "我们走在大路上",

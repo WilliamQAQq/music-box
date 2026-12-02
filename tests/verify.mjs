@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v51", () => {
+test("HTML/SW/CSS structural invariants & asset version v52", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v51", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=51",
-    "js/catalog-data.js?v=51",
-    "js/user-state.js?v=51",
-    "js/library-loader.js?v=51",
-    "js/audio-fx.js?v=51",
-    "js/lyrics.js?v=51",
-    "js/studio-ui.js?v=51",
-    "app.js?v=51",
+    "js/theme-init.js?v=52",
+    "js/catalog-data.js?v=52",
+    "js/user-state.js?v=52",
+    "js/library-loader.js?v=52",
+    "js/audio-fx.js?v=52",
+    "js/lyrics.js?v=52",
+    "js/studio-ui.js?v=52",
+    "app.js?v=52",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v51", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=51"'), "index.html missing style.css?v=51");
+  assert.ok(html.includes('href="style.css?v=52"'), "index.html missing style.css?v=52");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,9 +119,9 @@ test("HTML/SW/CSS structural invariants & asset version v51", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v51";'), "sw.js VERSION must match v51");
+  assert.ok(sw.includes('const VERSION = "v52";'), "sw.js VERSION must match v52");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=51'), "index.html must reference ?v=51 assets");
+  assert.ok(html.includes('app.js?v=52'), "index.html must reference ?v=52 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
@@ -1156,4 +1156,44 @@ test("v51 regression: frontend scripts avoid ES2022/ES2023+ Safari compat hazard
     if (m) hits.push(`${rel}: ${m[0]}`);
   }
   assert.deepEqual(hits, [], "Scripts must not use ES2022/ES2023+ APIs unsupported on older Safari/iPadOS");
+});
+
+test("v52 feature: Laufey album metadata, resolveR2Track trackNo/year & album view UI", () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  const cat = sandbox.__MusicBox.catalog;
+
+  assert.ok(Array.isArray(cat.LAUFEY_ALBUMS) && cat.LAUFEY_ALBUMS.length >= 9, "LAUFEY_ALBUMS must define canonical albums");
+  assert.equal(cat.isLaufeyTrack({ artist: "Laufey, Los Angeles Philharmonic" }), true);
+  assert.equal(cat.isLaufeyTrack({ artist: "Billie Holiday" }), false);
+  assert.equal(cat.canonicalLaufeyAlbum({ artist: "Laufey", album: "Bewitched" }), "Bewitched: The Goddess Edition");
+  assert.equal(cat.canonicalLaufeyAlbum({ artist: "Norah Jones, Laufey", album: "Christmas With You" }), "A Very Laufey Holiday");
+  assert.equal(cat.canonicalLaufeyAlbum({ artist: "Laufey", album: "" }), "Laufey · Singles & Collaborations");
+  assert.ok(
+    cat.laufeyAlbumRank("A Matter of Time: The Final Hour") < cat.laufeyAlbumRank("Typical of Me"),
+    "Newer Laufey albums must sort before earlier releases"
+  );
+
+  const r2Item = cat.resolveR2Track(
+    {
+      path: "Laufey/03 - Bewitched/10 - From the Start.mp3",
+      title: "From the Start",
+      artist: "Laufey",
+      album: "Bewitched: The Goddess Edition",
+      trackNo: 10,
+      year: "2024",
+      cover: "Laufey/03 - Bewitched/cover.jpg",
+    },
+    "https://music-box-r2-gateway.chattsun268.workers.dev"
+  );
+  assert.equal(r2Item.trackNo, 10);
+  assert.equal(r2Item.year, "2024");
+  assert.ok(r2Item.cover.endsWith("/media/Laufey/03%20-%20Bewitched/cover.jpg"));
+
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  assert.ok(html.includes('id="shelfTabLaufey"') && html.includes('data-category="laufey"'), "index.html must include Laufey shelf tab");
+  assert.ok(html.includes('data-view="album"'), "index.html must include album view toggle button");
+  assert.ok(appJs.includes("COLLECTION_ALBUM_PREFIX") && appJs.includes("isAlbumGrouped"), "app.js must support album-grouped Laufey zone");
+  assert.ok(appJs.includes('els.coverArt.addEventListener("error"'), "app.js must guard #coverArt with error fallback to DEFAULT_COVER");
 });

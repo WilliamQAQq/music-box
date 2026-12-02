@@ -358,7 +358,7 @@
         const dir = item.dir ? String(item.dir) : (url.indexOf("/") !== -1 ? url.slice(0, url.lastIndexOf("/")) : "");
         const artist = item.artist ? String(item.artist) : "";
         const safeCover = item.cover && isSafeMediaUrl(item.cover) ? String(item.cover).trim() : "";
-        t.push({
+        const entry = {
           title: String(item.title || url.slice(url.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "")),
           artist: artist,
           album: item.album ? String(item.album) : "",
@@ -367,7 +367,10 @@
           url: url,
           path: url,
           dir: dir,
-        });
+        };
+        if (Number(item.trackNo) > 0) entry.trackNo = Number(item.trackNo);
+        if (item.year) entry.year = String(item.year);
+        t.push(entry);
         if (safeCover && !c.has(dir)) c.set(dir, safeCover);
       });
       return { tracks: t, covers: c };
