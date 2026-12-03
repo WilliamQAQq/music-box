@@ -594,10 +594,12 @@ async function run() {
       const overflow = document.documentElement.scrollWidth > window.innerWidth;
       const titleRect = document.getElementById("trackTitle").getBoundingClientRect();
       const playerRect = document.getElementById("player").getBoundingClientRect();
-      return { overflow, titleWidth: titleRect.width, playerTop: playerRect.top };
+      const tabsRect = document.getElementById("genreShelfTabs").getBoundingClientRect();
+      return { overflow, titleWidth: titleRect.width, playerTop: playerRect.top, tabsHeight: tabsRect.height };
     });
     assert.equal(mobileMetrics.overflow, false, "Mobile 375px must have zero horizontal overflow");
     assert.ok(mobileMetrics.titleWidth >= 140, `Mobile trackTitle crushed (${mobileMetrics.titleWidth}px)`);
+    assert.ok(mobileMetrics.tabsHeight <= 48, `Mobile #genreShelfTabs must stay single-row scrollable (${mobileMetrics.tabsHeight}px)`);
 
     // Check Queue & Lyrics drawer clearance above mobile player bar
     await mPage.click("#queueToggleBtn");
@@ -902,6 +904,53 @@ async function run() {
       return !!(r2Row && r2Row.querySelector(".playlist-fav-btn.is-fav"));
     });
     assert.equal(favPreserved, true, "R2 favorite must remain preserved across temporary GitHub-only source switch");
+
+    // v53 E2E: Laufey Zone by album, By-Album view inside active genre, Loudness toggle & 0-Laufey fallback
+    await r2Page.click("#shelfTabLaufey");
+    await r2Page.waitForSelector('.genre-card[data-genre="__album__:A Night At The Symphony"]');
+    await r2Page.click('.genre-card[data-genre="__album__:A Night At The Symphony"] .genre-card-main');
+    const laufeyAlbumCheck = await r2Page.evaluate(() => ({
+      stageTitle: document.getElementById("genreStageTitle").textContent,
+      firstMeta: (document.querySelector(".playlist-item .meta") || {}).textContent || "",
+      itemCount: document.querySelectorAll(".playlist-item").length,
+    }));
+    assert.equal(laufeyAlbumCheck.stageTitle, "A Night At The Symphony");
+    assert.ok(laufeyAlbumCheck.firstMeta.startsWith("#01 ·"), `Expected #01 track order, got: ${laufeyAlbumCheck.firstMeta}`);
+    assert.equal(laufeyAlbumCheck.itemCount, 14);
+
+    // Select Salon -> Symphonic Jazz genre card, then switch to By-Album view: must render album headers!
+    await r2Page.click("#shelfTabSalon");
+    await r2Page.click('.genre-card[data-genre="交响爵士 · 浪漫夜曲"] .genre-card-main');
+    await r2Page.click('#viewToggle button[data-view="album"]');
+    const byAlbumInGenre = await r2Page.evaluate(() => ({
+      headers: Array.from(document.querySelectorAll(".playlist-header")).map((h) => h.textContent),
+      countText: document.getElementById("trackCount").textContent,
+    }));
+    assert.ok(byAlbumInGenre.headers.length >= 1, "By-Album view inside an active genre card must render album headers");
+    assert.ok(byAlbumInGenre.countText.includes("张专辑"), `Expected album count text, got: ${byAlbumInGenre.countText}`);
+
+    // Studio ReplayGain loudness normalization toggle
+    await r2Page.click("#studioBtn");
+    await r2Page.waitForSelector("#loudnessNormBtn");
+    assert.equal(await r2Page.textContent("#loudnessNormBtn"), "响度均衡：开");
+    await r2Page.click("#loudnessNormBtn");
+    assert.equal(await r2Page.textContent("#loudnessNormBtn"), "响度均衡：关");
+    await r2Page.click("#loudnessNormBtn");
+    assert.equal(await r2Page.textContent("#loudnessNormBtn"), "响度均衡：开");
+    await r2Page.click("#studioCloseBtn");
+
+    // Enter Laufey tab, then switch to R2-only (0 Laufey tracks): tab must hide & auto-fallback without dead empty list
+    await r2Page.click("#shelfTabLaufey");
+    await r2Page.click("#settingsBtn");
+    await r2Page.click('input[name="sourceMode"][value="r2"]');
+    await r2Page.click('#settingsForm button[type="submit"]');
+    await r2Page.waitForFunction(() => document.querySelectorAll(".playlist-item").length === 1);
+    const fallbackState = await r2Page.evaluate(() => ({
+      laufeyHidden: document.getElementById("shelfTabLaufey").hidden,
+      allTabSelected: document.getElementById("shelfTabAll").getAttribute("aria-selected"),
+    }));
+    assert.equal(fallbackState.laufeyHidden, true, "Laufey tab must hide when library has 0 Laufey tracks");
+    assert.equal(fallbackState.allTabSelected, "true", "Active shelf tab must auto-fallback to All when Laufey has 0 tracks");
 
     assert.deepEqual(r2Errors, [], `R2 E2E hit unexpected errors: ${r2Errors.join(" | ")}`);
     await r2Ctx.close();

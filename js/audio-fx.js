@@ -1027,6 +1027,8 @@
     let sleepFadeFactor = 1;
     let transitionFadeFactor = 1;
     let volumeBoost = 1;
+    let loudnessNormEnabled = storageGet(KEYS.LOUDNESS, "1") !== "0";
+    let trackReplayGainDb = 0;
     let fadeOutRestoreTimer = null;
     let fallbackFadeInterval = null;
     let fadeInUntilMs = 0;
@@ -1046,12 +1048,17 @@
       return ambientState.mode !== "off" && hasOwn(AMBIENT_PROFILES, ambientState.mode);
     }
 
+    function getReplayGainLinear() {
+      if (!loudnessNormEnabled || Math.abs(trackReplayGainDb) < 0.05) return 1;
+      return Math.pow(10, clampNum(trackReplayGainDb, -12, 10, 0) / 20);
+    }
+
     function isPreampOrBoostActive() {
-      return Math.abs(eqState.preamp) >= 0.05 || volumeBoost > 1.005;
+      return Math.abs(eqState.preamp) >= 0.05 || volumeBoost > 1.005 || (loudnessNormEnabled && Math.abs(trackReplayGainDb) >= 0.05);
     }
 
     function getPreampLinear() {
-      return Math.pow(10, clampNum(eqState.preamp, -6, 12, 0) / 20) * Math.max(0.5, Math.min(2, volumeBoost));
+      return Math.pow(10, clampNum(eqState.preamp, -6, 12, 0) / 20) * Math.max(0.5, Math.min(2, volumeBoost)) * getReplayGainLinear();
     }
 
     function needsAudioGraph() {
@@ -2205,7 +2212,8 @@
         }
         gainParam.setTargetAtTime(target, time, immediate ? 0.008 : 0.035);
       } else if (typeof options.onFallbackGainChange === "function") {
-        options.onFallbackGainChange(fadeTarget);
+        const rgFallback = Math.min(1, getReplayGainLinear());
+        options.onFallbackGainChange(Math.max(0.015, Math.min(1, fadeTarget * rgFallback)));
       }
     }
 
@@ -2561,6 +2569,27 @@
       if (!skipApply) applyMasterFade(false);
     }
 
+    function setTrackReplayGain(gainDb, skipApply) {
+      const parsed = typeof gainDb === "number" && isFinite(gainDb) ? gainDb : 0;
+      trackReplayGainDb = clampNum(parsed, -12, 10, 0);
+      if (!audio.paused && needsAudioGraph()) {
+        ensureBaseGraph();
+        ensureResumed();
+      }
+      if (!skipApply) applyMasterFade(false);
+    }
+
+    function setLoudnessNorm(enabled) {
+      loudnessNormEnabled = !!enabled;
+      storageSet(KEYS.LOUDNESS, loudnessNormEnabled ? "1" : "0");
+      if (!audio.paused && needsAudioGraph()) {
+        ensureBaseGraph();
+        ensureResumed();
+      }
+      applyMasterFade(false);
+      return loudnessNormEnabled;
+    }
+
     function setFxMix(kind, value) {
       if (kind !== "vinyl" && kind !== "synth" && kind !== "radio") return;
       mixState[kind] = clampNum(value, 0.2, 1.5, 1.0);
@@ -2709,6 +2738,10 @@
       applyEqPreset,
       setVolumeBoost,
       getVolumeBoost: () => volumeBoost,
+      setTrackReplayGain,
+      getTrackReplayGain: () => trackReplayGainDb,
+      setLoudnessNorm,
+      isLoudnessNormEnabled: () => loudnessNormEnabled,
       getPreampLinear,
       getFxMix,
       setFxMix,

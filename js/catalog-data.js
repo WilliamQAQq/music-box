@@ -26,6 +26,7 @@
     SPEED: "gh-speed-v1",
     CROSSFADE: "gh-crossfade-v1",
     SPECTRUM: "gh-spectrum-v1",
+    LOUDNESS: "gh-loudness-norm-v1",
     THEME: "gh-theme-mode-v1",
   };
 
@@ -767,7 +768,7 @@
       [h1, h2] = hashStringPair(
         h1,
         h2,
-        "\x01" + canonicalTrackKey(t.url || "") + "\x02" + (t.title || "") + "\x02" + (t.artist || "") + "\x02" + (t.album || "") + "\x02" + (t.genre || "") + "\x02" + canonicalTrackKey(t.cover || "") + "\x02" + (t.trackNo || "") + "\x02" + (t.year || "")
+        "\x01" + canonicalTrackKey(t.url || "") + "\x02" + (t.title || "") + "\x02" + (t.artist || "") + "\x02" + (t.album || "") + "\x02" + (t.genre || "") + "\x02" + canonicalTrackKey(t.cover || "") + "\x02" + (t.trackNo || "") + "\x02" + (t.year || "") + "\x02" + (typeof t.gainDb === "number" ? t.gainDb : "")
       );
     }
     cEntries.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -1015,6 +1016,7 @@
     const genre = inferGenre(artist, item.genre, rawPath || rawUrl);
     const trackNo = Number(item.trackNo) || 0;
     const year = item.year ? String(item.year) : "";
+    const rawGain = item.gainDb !== undefined && item.gainDb !== null && item.gainDb !== "" ? Number(item.gainDb) : NaN;
     const out = {
       name: String(item.name || fallbackName),
       path: rawPath || rawUrl,
@@ -1029,6 +1031,7 @@
     };
     if (trackNo > 0) out.trackNo = trackNo;
     if (year) out.year = year;
+    if (isFinite(rawGain)) out.gainDb = Math.max(-12, Math.min(10, Math.round(rawGain * 100) / 100));
     return out;
   }
 

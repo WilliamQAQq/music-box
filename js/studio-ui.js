@@ -596,6 +596,21 @@
         });
       }
 
+      if (els.loudnessNormBtn && typeof audioFx.isLoudnessNormEnabled === "function") {
+        const syncLoudnessBtn = () => {
+          const on = audioFx.isLoudnessNormEnabled();
+          setPressedButtonState(els.loudnessNormBtn, on);
+          els.loudnessNormBtn.textContent = on ? "响度均衡：开" : "响度均衡：关";
+        };
+        syncLoudnessBtn();
+        els.loudnessNormBtn.addEventListener("click", () => {
+          const next = !audioFx.isLoudnessNormEnabled();
+          audioFx.setLoudnessNorm(next);
+          syncLoudnessBtn();
+          if (toast) toast(next ? "已开启自动响度均衡 (ReplayGain)" : "已关闭自动响度均衡");
+        });
+      }
+
       if (els.spectrumToggleBtn) {
         setPressedButtonState(els.spectrumToggleBtn, spectrumEnabled);
         els.spectrumToggleBtn.textContent = spectrumEnabled ? "频谱开启" : "频谱关闭";

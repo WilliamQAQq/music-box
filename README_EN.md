@@ -76,7 +76,7 @@
 | :--- | :--- | :--- | :---: |
 | **古典沙龙 · 剧场礼乐**<br>*(Classical Salon & Tango)* | Tchaikovsky · Erik Satie · Chopin / Debussy / Beethoven · Caruso / Pavarotti · Red Army Choir | Orchestral ballet suites, chamber cello & piano, vintage Russian and Argentine tangos, and choral marches | **20** |
 | **黄金年代 · 爵士名伶**<br>*(Golden Era Vocal Jazz)* | Billie Holiday · Ella Fitzgerald · Chet Baker · Julie London | 1930s–60s smoky jazz divas, crooners, and velvet swing standards | **18** |
-| **交响爵士 · 浪漫夜曲**<br>*(Symphonic & Night Jazz)* | Laufey & Iceland Symphony Orchestra · Anthony Lazaro | Contemporary vocal jazz interwoven with lush orchestral arrangements | **15** |
+| **交响爵士 · 浪漫夜曲**<br>*(Symphonic & Night Jazz)* | Laufey & Iceland / LA Philharmonic · Anthony Lazaro | Contemporary vocal jazz interwoven with lush orchestral arrangements | **15** *(GH)* + **96** *(R2)* |
 | **先锋浪潮 · 独立摇滚**<br>*(Indie Rock & Post-Rock)* | Omnipotent Youth Society · No Party For Cao Dong · Hedgehog · Wang Wen | Contemporary Chinese indie bands, post-rock instrumentals, and synth-wave | **15** |
 | **赤焰岁月 · 华语摇滚**<br>*(Chinese Rock Pioneers)* | Cui Jian · Tang Dynasty · Dou Wei · Black Panther · Second Hand Rose · Lo Ta-yu | Foundational anthems and raw live energy from the golden age of Chinese rock | **13** |
 | **世界民谣 · 万国乡音**<br>*(World Folk Heritage)* | Simon & Garfunkel · The Animals · Eva Cassidy · Milva · Yves Montand | Canonical studio folk masters from 12 regions (England, Scotland, Ireland, FR, DE, IT, CU, MX, US, CN, JP, KR) | **12** |

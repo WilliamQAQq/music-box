@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v52", () => {
+test("HTML/SW/CSS structural invariants & asset version v53", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v52", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=52",
-    "js/catalog-data.js?v=52",
-    "js/user-state.js?v=52",
-    "js/library-loader.js?v=52",
-    "js/audio-fx.js?v=52",
-    "js/lyrics.js?v=52",
-    "js/studio-ui.js?v=52",
-    "app.js?v=52",
+    "js/theme-init.js?v=53",
+    "js/catalog-data.js?v=53",
+    "js/user-state.js?v=53",
+    "js/library-loader.js?v=53",
+    "js/audio-fx.js?v=53",
+    "js/lyrics.js?v=53",
+    "js/studio-ui.js?v=53",
+    "app.js?v=53",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v52", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=52"'), "index.html missing style.css?v=52");
+  assert.ok(html.includes('href="style.css?v=53"'), "index.html missing style.css?v=53");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,13 +119,13 @@ test("HTML/SW/CSS structural invariants & asset version v52", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v52";'), "sw.js VERSION must match v52");
+  assert.ok(sw.includes('const VERSION = "v53";'), "sw.js VERSION must match v53");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=52'), "index.html must reference ?v=52 assets");
+  assert.ok(html.includes('app.js?v=53'), "index.html must reference ?v=53 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
-  assert.ok(sw.includes("parsedUrl.origin !== self.location.origin"), "sw.js CACHE_TRACK must compare strict origin equality");
+  assert.ok(sw.includes("isAllowedAudioUrl(parsedUrl)") && sw.includes("parsedUrl.origin === self.location.origin"), "sw.js CACHE_TRACK must enforce strict origin allowlist");
   assert.ok(!sw.includes('return caches.match("./index.html");\n}'), "staleWhileRevalidate must not fall back to HTML for JS/CSS assets");
   assert.equal(lyricsJs.includes("innerHTML"), false, "lyrics.js must use replaceChildren() instead of innerHTML");
   assert.ok(css.includes("color-scheme: light dark;"), "style.css must declare color-scheme: light dark");
@@ -1196,4 +1196,125 @@ test("v52 feature: Laufey album metadata, resolveR2Track trackNo/year & album vi
   assert.ok(html.includes('data-view="album"'), "index.html must include album view toggle button");
   assert.ok(appJs.includes("COLLECTION_ALBUM_PREFIX") && appJs.includes("isAlbumGrouped"), "app.js must support album-grouped Laufey zone");
   assert.ok(appJs.includes('els.coverArt.addEventListener("error"'), "app.js must guard #coverArt with error fallback to DEFAULT_COVER");
+});
+
+test("v53 regression: sw.js R2 gateway audio allowlist, signed-URL skip & spoof rejection", async () => {
+  const swCode = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  const cachesByName = new Map();
+  const ensureBucket = (name) => {
+    if (!cachesByName.has(name)) cachesByName.set(name, new Map());
+    return cachesByName.get(name);
+  };
+  const swHandlers = {};
+  const fetchedUrls = [];
+  const swCtx = {
+    location: { origin: "https://williamqaqq.github.io", href: "https://williamqaqq.github.io/music-box/sw.js" },
+    addEventListener: (ev, fn) => { swHandlers[ev] = fn; },
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+    caches: {
+      async open(name) {
+        const bucket = ensureBucket(name);
+        return {
+          match: async (req) => bucket.get(typeof req === "string" ? req : req.url),
+          put: async (req, res) => { bucket.set(typeof req === "string" ? req : req.url, res); },
+          delete: async (req) => bucket.delete(typeof req === "string" ? req : req.url),
+          keys: async () => Array.from(bucket.keys()).map((u) => new Request(u)),
+        };
+      },
+      keys: async () => Array.from(cachesByName.keys()),
+      delete: async (name) => cachesByName.delete(name),
+    },
+    fetch: async (url) => {
+      fetchedUrls.push(String(url));
+      const res = new Response(new Uint8Array([1, 2, 3, 4, 5, 6]), {
+        status: 200,
+        headers: { "Content-Type": "audio/mpeg", "Content-Length": "6" },
+      });
+      Object.defineProperty(res, "type", { value: "cors" });
+      return res;
+    },
+    Request,
+    Response,
+    Headers,
+    Blob,
+    URL,
+    Promise,
+    setTimeout,
+    clearTimeout,
+  };
+  swCtx.self = swCtx;
+  vm.createContext(swCtx);
+  vm.runInContext(swCode, swCtx, { filename: "sw.js" });
+
+  // 1. Public R2 /media/ audio URL is allowed and cached
+  const r2Public = "https://music-box-r2-gateway.chattsun268.workers.dev/media/Laufey/01/01.mp3";
+  const w1 = [];
+  swHandlers.message({ data: { type: "CACHE_TRACK", url: r2Public }, waitUntil: (p) => w1.push(p) });
+  await Promise.all(w1);
+  assert.ok(ensureBucket("music-box-audio-v3").has(r2Public), "Public R2 gateway /media/ audio must be cached");
+
+  // 2. Signed R2 URL (?exp=&sig=) must NOT be cached
+  const beforeSigned = fetchedUrls.length;
+  const w2 = [];
+  swHandlers.message({
+    data: { type: "CACHE_TRACK", url: r2Public + "?exp=9999999999&sig=deadbeef" },
+    waitUntil: (p) => w2.push(p),
+  });
+  await Promise.all(w2);
+  assert.equal(fetchedUrls.length, beforeSigned, "Signed private R2 URLs must not be cached by SW");
+
+  // 3. Prefix-spoofed R2 gateway origin must be rejected
+  const w3 = [];
+  swHandlers.message({
+    data: { type: "CACHE_TRACK", url: "https://music-box-r2-gateway.chattsun268.workers.dev.evil.com/media/a.mp3" },
+    waitUntil: (p) => w3.push(p),
+  });
+  await Promise.all(w3);
+  assert.equal(fetchedUrls.length, beforeSigned, "Prefix-spoofed R2 origin must be rejected");
+});
+
+test("v53 regression: resolveR2Track gainDb clamping & audio-fx ReplayGain leveling", () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/audio-fx.js");
+  const cat = sandbox.__MusicBox.catalog;
+
+  const t1 = cat.resolveR2Track(
+    { path: "Laufey/01/01.mp3", title: "Hot", artist: "Laufey", gainDb: -7.31 },
+    "https://music-box-r2-gateway.chattsun268.workers.dev"
+  );
+  assert.equal(t1.gainDb, -7.31);
+  const t2 = cat.resolveR2Track(
+    { path: "Laufey/01/02.mp3", title: "Clamp", artist: "Laufey", gainDb: 99 },
+    "https://music-box-r2-gateway.chattsun268.workers.dev"
+  );
+  assert.equal(t2.gainDb, 10, "gainDb must clamp at +10 dB ceiling");
+
+  let lastFallbackGain = 1;
+  const fx = sandbox.__MusicBox.createAudioFxController({
+    audio: { paused: true, muted: false, volume: 1 },
+    onFallbackGainChange: (g) => { lastFallbackGain = g; },
+  });
+  assert.equal(fx.isLoudnessNormEnabled(), true, "Loudness normalization should default on");
+  fx.setTrackReplayGain(-6);
+  assert.ok(lastFallbackGain < 0.6 && lastFallbackGain > 0.45, "Negative gainDb must attenuate fallback gain (~0.50)");
+  fx.setLoudnessNorm(false);
+  assert.equal(lastFallbackGain, 1, "Disabling loudness normalization must restore unity gain");
+});
+
+test("v53 regression: By-Album view works inside active genre & laufey 0-track fallback exists", () => {
+  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  assert.ok(
+    appJs.includes('const isAlbumSort = isAlbumFilter || (isLaufeyZone && activeGenre === "all") || (view === "album" && !isPersonalTabAll && !isAlbumFilter);'),
+    "applyFilter must sort by album when view==='album' even with an active genre card selected"
+  );
+  assert.ok(
+    appJs.includes('(view === "album" && !isAlbumFiltered && !isPersonalView)'),
+    "renderPlaylist must render album headers when view==='album' inside an active genre"
+  );
+  assert.ok(
+    appJs.includes('if (shelfCategory === "laufey" && laufeyTrackCount === 0)'),
+    "collectGenreItems must recover from empty laufey shelfCategory instead of showing a dead empty list"
+  );
 });

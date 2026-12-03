@@ -1040,12 +1040,14 @@ button:focus-visible,
   flex-wrap: wrap;
 }
 .shelf-tab {
+  position: relative;
   padding: 5px 14px;
   border-radius: 20px;
   border: 1px solid var(--border-hi);
   background: var(--surface-pill);
   color: var(--muted);
   font-size: 12px;
+  font-weight: 600;
   font-family: inherit;
   letter-spacing: .5px;
   cursor: pointer;
@@ -1057,12 +1059,22 @@ button:focus-visible,
   color: var(--brass-hi);
   border-color: var(--brass);
 }
-.shelf-tab.on {
+.shelf-tab.on,
+.shelf-tab[aria-selected="true"] {
   background: linear-gradient(180deg, var(--brass-btn-top) 0%, var(--brass-btn-mid) 55%, var(--brass-btn-bot) 100%);
   color: var(--on-brass-ink);
-  font-weight: 700;
   border-color: var(--brass-hi);
   box-shadow: 0 2px 8px var(--shadow-soft);
+}
+.shelf-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  border-bottom: 2.5px solid currentColor;
+  border-radius: 2px;
+  pointer-events: none;
 }
 .genre-card-flag {
   font-size: 13.5px;
@@ -3010,6 +3022,16 @@ body.radio-fx-active .playlist-item.playing .eq span {
   .brand-sub { letter-spacing: 1.4px; font-size: 8.5px; }
   .parlor-ornament { margin-bottom: 10px; }
   .ornament-glyph { font-size: 9.5px; letter-spacing: 1.4px; }
+  .genre-shelf-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scroll-snap-type: inline proximity;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .genre-shelf-tabs::-webkit-scrollbar { display: none; }
+  .shelf-tab { flex: none; scroll-snap-align: start; }
   .genre-shelf {
     grid-template-columns: none;
     grid-auto-flow: column;

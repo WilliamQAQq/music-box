@@ -370,6 +370,7 @@
         };
         if (Number(item.trackNo) > 0) entry.trackNo = Number(item.trackNo);
         if (item.year) entry.year = String(item.year);
+        if (typeof item.gainDb === "number" && isFinite(item.gainDb)) entry.gainDb = Math.max(-12, Math.min(10, item.gainDb));
         t.push(entry);
         if (safeCover && !c.has(dir)) c.set(dir, safeCover);
       });

@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -50,6 +51,45 @@ MEDIA_MIME = {
 KNOWN_CURATED_GENRES = set(gen_music.ARTIST_GENRE.values()) | set(gen_music.MANUAL_GENRE.values())
 STATE_FILENAME = ".r2-sync-state.json"
 LYRICS_CACHE_FILENAME = ".r2-lyrics-cache.json"
+
+
+def resolve_ffmpeg_exe():
+    try:
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe and os.path.isfile(exe):
+            return exe
+    except Exception:
+        pass
+    return shutil.which("ffmpeg")
+
+
+def measure_replay_gain_db(path, ffmpeg_exe=None, target_lufs=-16.0, max_tp=-1.0):
+    """Measure non-destructive EBU R128 ReplayGain adjustment (dB), clamped to avoid clipping."""
+    exe = ffmpeg_exe or resolve_ffmpeg_exe()
+    if not exe:
+        return None
+    try:
+        proc = subprocess.run(
+            [exe, "-v", "info", "-i", path, "-vn", "-af", "loudnorm=I=-16:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", proc.stderr, re.S)
+        if not m:
+            return None
+        st = json.loads(m.group(0))
+        in_i = float(st.get("input_i"))
+        in_tp = float(st.get("input_tp"))
+        if not (-70.0 < in_i < 0.0):
+            return None
+        raw_gain = target_lufs - in_i
+        safe_cap = max_tp - in_tp
+        gain = max(-12.0, min(10.0, min(raw_gain, safe_cap)))
+        return round(gain, 2)
+    except Exception:
+        return None
 
 
 def sha256_file(path):
@@ -94,7 +134,7 @@ def load_json_safe(path, default):
         return default
 
 
-def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
+def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False, measure_loudness=True):
     existing_lyrics = dict(load_json_safe(os.path.join(REPO_ROOT, "lyrics.json"), {}))
     existing_lyrics.update(load_json_safe(os.path.join(REPO_ROOT, LYRICS_CACHE_FILENAME), {}))
     existing_lyrics.update(load_json_safe(os.path.join(root_dir, LYRICS_CACHE_FILENAME), {}))
@@ -104,6 +144,7 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
     covers = {}
     new_lyrics = {}
     media_files = {}  # key -> (abs_path, ext, sha256)
+    loudness_todo = []  # (rel_key, full_path, track_obj)
 
     if not os.path.isdir(root_dir):
         return tracks, new_lyrics, media_files, next_meta
@@ -162,6 +203,7 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
                             pass
                 sidecar_unchanged = prev_entry.get("sidecar_sig", []) == sidecar_sig if isinstance(prev_entry, dict) else False
 
+                gain_db = None
                 if stat_hit and isinstance(prev_entry.get("track"), dict):
                     saved_track = prev_entry["track"]
                     artist = str(saved_track.get("artist", ""))
@@ -170,6 +212,8 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
                     genre = str(saved_track.get("genre", ""))
                     trk_no = int(saved_track.get("trackNo") or 0)
                     year = str(saved_track.get("year") or "")
+                    if isinstance(saved_track.get("gainDb"), (int, float)):
+                        gain_db = float(saved_track["gainDb"])
                     digest = prev_entry["sha256"]
                 else:
                     artist, album, title, raw_genre, dur, embedded_lrc = gen_music.read_tags_and_info(full_path)
@@ -197,6 +241,10 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
                     track_obj["trackNo"] = trk_no
                 if year:
                     track_obj["year"] = year
+                if gain_db is not None:
+                    track_obj["gainDb"] = gain_db
+                elif measure_loudness:
+                    loudness_todo.append((rel_key, full_path, track_obj))
                 tracks.append(track_obj)
                 media_files[rel_key] = (full_path, ext, digest)
 
@@ -241,6 +289,8 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
                     meta_track["trackNo"] = trk_no
                 if year:
                     meta_track["year"] = year
+                if gain_db is not None:
+                    meta_track["gainDb"] = gain_db
                 next_meta[rel_key] = {
                     "size": file_size,
                     "mtime_ns": file_mtime_ns,
@@ -281,6 +331,20 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False):
         if os.path.splitext(k)[1].lower() in gen_music.AUDIO_EXTS or k in referenced_covers
     }
 
+    if loudness_todo:
+        ff_exe = resolve_ffmpeg_exe()
+        if ff_exe:
+            print(f"Measuring EBU R128 ReplayGain for {len(loudness_todo)} track(s)...", flush=True)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                fmap = {pool.submit(measure_replay_gain_db, fp, ff_exe): (rk, tobj) for rk, fp, tobj in loudness_todo}
+                for fut in concurrent.futures.as_completed(fmap):
+                    rk, tobj = fmap[fut]
+                    val = fut.result()
+                    if val is not None:
+                        tobj["gainDb"] = val
+                        if rk in next_meta and isinstance(next_meta[rk].get("track"), dict):
+                            next_meta[rk]["track"]["gainDb"] = val
+
     tracks.sort(key=lambda t: (t["artist"].lower(), t["artist"], t["title"].lower()))
     ordered_lyrics = {t["path"]: new_lyrics[t["path"]] for t in tracks if t["path"] in new_lyrics}
     return tracks, ordered_lyrics, media_files, next_meta
@@ -298,6 +362,7 @@ def main(argv=None):
     parser.add_argument("--publish-empty", action="store_true", help="Upload empty manifest.json / lyrics.json when dir is empty or absent")
     parser.add_argument("--max-storage-gb", type=float, default=8.0, help="Hard 80%% free-tier storage cap in GiB (default: 8.0 GiB of 10 GiB)")
     parser.add_argument("--skip-kv", action="store_true", help="Skip pushing storage byte count to Workers KV quota:storage:v1")
+    parser.add_argument("--skip-loudness", action="store_true", help="Skip EBU R128 ReplayGain measurement")
     parser.add_argument("--workers", type=int, default=6, help="Concurrent R2 upload workers (default: 6)")
     args = parser.parse_args(argv)
 
@@ -312,7 +377,11 @@ def main(argv=None):
     prev_files = prev_state.get("files") if isinstance(prev_state.get("files"), dict) else {}
     prev_meta = prev_state.get("meta") if isinstance(prev_state.get("meta"), dict) else {}
     tracks, ordered_lyrics, media_files, next_meta = scan_library(
-        root_dir, no_online=args.no_online, prev_meta=prev_meta, force_rehash=args.force
+        root_dir,
+        no_online=args.no_online,
+        prev_meta=prev_meta,
+        force_rehash=args.force,
+        measure_loudness=not args.skip_loudness,
     )
 
     to_upload = []
