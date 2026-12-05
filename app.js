@@ -394,7 +394,12 @@
       els.emptyState.hidden = true;
     } else {
       const sp = els.playlist.querySelector(".spinner-item, .spinner");
-      if (sp) sp.remove();
+      if (sp) {
+        sp.remove();
+        if (!els.playlist.children.length && tracks.length) {
+          applyFilter();
+        }
+      }
     }
   }
 
@@ -471,8 +476,13 @@
     setLoading(false);
 
     if (!initialDeepLinkHandled) {
-      initialDeepLinkHandled = true;
-      handleStartupTarget();
+      const matchedShare = applyShareHash(window.location.hash);
+      if (matchedShare) {
+        initialDeepLinkHandled = true;
+      } else if (!parseTrackShareHash(window.location.hash)) {
+        initialDeepLinkHandled = true;
+        handleStartupTarget();
+      }
     }
   }
 
@@ -555,6 +565,7 @@
       if (typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0) {
         activeGenre = "all";
       }
+      syncViewToggleUI(getEffectiveView());
       if (shelfTabsApi && typeof shelfTabsApi.sync === "function") {
         shelfTabsApi.sync(false);
       }
@@ -1045,7 +1056,7 @@
         albums.add(tr._laufeyAlbum || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "单曲与未分辑"));
       }
       els.trackCount.textContent = len + " 首 · " + albums.size + " 张专辑";
-    } else if (activeGenre !== "all" || activeView === "artist") {
+    } else if (activeGenre !== "all" || (!isPersonalFilter && activeView === "artist")) {
       const artists = new Set();
       for (let i = 0; i < len; i++) {
         artists.add(tracks[filteredTracks[i]].artist || "未分类");
@@ -1277,7 +1288,7 @@
         }
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "genre", tabTargetK));
       });
-    } else if (activeView === "artist" && activeGenre !== COLLECTION_FAVORITES && activeGenre !== COLLECTION_RECENT) {
+    } else if (activeView === "artist" && !isPersonalView) {
       let lastArtist = null;
       filteredTracks.forEach((tIndex, k) => {
         const artist = tracks[tIndex].artist || "未分类";
@@ -1425,6 +1436,7 @@
       clearSearchValue();
       activeGenre = "all";
       shelfCategory = "all";
+      syncViewToggleUI(getEffectiveView());
       if (shelfTabsApi) shelfTabsApi.sync(false);
       renderGenreShelf();
       applyFilter();
@@ -1507,6 +1519,10 @@
       buildOrder(tIndex);
     }
     pos = order.indexOf(tIndex);
+    if (pos === -1) {
+      order.unshift(tIndex);
+      pos = 0;
+    }
     currentIndex = tIndex;
     pendingSeekSec = Math.max(0, Number(seekSec) || 0);
     pendingFadeInMs = 0;
@@ -1940,10 +1956,20 @@
       const actBtn = e.target.closest(".queue-act-btn");
       if (!playBtn && !actBtn) return;
 
-      if (playBtn && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")) {
+      const syncQueueRovingFocus = (targetPlayBtn) => {
+        const playBtns = Array.from(els.queueList.querySelectorAll(".queue-item-play"));
+        playBtns.forEach((btn) => { btn.tabIndex = btn === targetPlayBtn ? 0 : -1; });
+        queueRowCache.forEach((entry) => {
+          if (entry && entry.playRowBtn) entry._tabIndex = entry.playRowBtn.tabIndex;
+        });
+      };
+
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
         const playBtns = Array.from(els.queueList.querySelectorAll(".queue-item-play"));
         if (!playBtns.length) return;
-        const idx = playBtns.indexOf(playBtn);
+        const curLi = (playBtn || actBtn).closest(".queue-item");
+        const curPlayBtn = curLi ? curLi.querySelector(".queue-item-play") : null;
+        const idx = curPlayBtn ? playBtns.indexOf(curPlayBtn) : -1;
         if (idx < 0) return;
         let nextIdx = idx;
         if (e.key === "ArrowDown") nextIdx = Math.min(playBtns.length - 1, idx + 1);
@@ -1951,25 +1977,34 @@
         else if (e.key === "Home") nextIdx = 0;
         else if (e.key === "End") nextIdx = playBtns.length - 1;
         e.preventDefault();
-        playBtns.forEach((btn, i) => { btn.tabIndex = i === nextIdx ? 0 : -1; });
+        e.stopPropagation();
+        syncQueueRovingFocus(playBtns[nextIdx]);
         playBtns[nextIdx].focus();
         return;
       }
-      if (playBtn && e.key === "ArrowRight") {
-        const li = playBtn.closest(".queue-item");
-        const firstAct = li ? li.querySelector(".queue-act-btn:not([hidden])") : null;
-        if (firstAct) {
-          e.preventDefault();
-          firstAct.focus();
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        e.stopPropagation();
+        const li = (playBtn || actBtn).closest(".queue-item");
+        const acts = li ? Array.from(li.querySelectorAll(".queue-act-btn")).filter((b) => !b.hidden) : [];
+        if (playBtn && acts.length) {
+          acts[0].focus();
+        } else if (actBtn) {
+          const curActIdx = acts.indexOf(actBtn);
+          if (curActIdx !== -1 && curActIdx + 1 < acts.length) acts[curActIdx + 1].focus();
         }
         return;
       }
-      if (actBtn && e.key === "ArrowLeft") {
-        const li = actBtn.closest(".queue-item");
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation();
+        const li = (playBtn || actBtn).closest(".queue-item");
         const rowPlay = li ? li.querySelector(".queue-item-play") : null;
-        if (rowPlay) {
-          e.preventDefault();
-          rowPlay.focus();
+        if (actBtn) {
+          const acts = li ? Array.from(li.querySelectorAll(".queue-act-btn")).filter((b) => !b.hidden) : [];
+          const curActIdx = acts.indexOf(actBtn);
+          if (curActIdx > 0) acts[curActIdx - 1].focus();
+          else if (rowPlay) rowPlay.focus();
         }
       }
     });
@@ -2438,6 +2473,9 @@
 
   audio.addEventListener("play", () => {
     setPlayingUI(true);
+    if (userState.getSleepSnapshot().mode !== "countdown") {
+      audioFx.setSleepFadeFactor(1);
+    }
     audioFx.onPlay();
     updateMediaSessionPosition();
   });
@@ -2737,7 +2775,7 @@
     if ((tag === "button" || tag === "a") && (e.key === " " || e.key === "Enter")) return;
     if (
       target.closest &&
-      target.closest(".playlist-item") &&
+      target.closest(".playlist-item, #queueList, .queue-drawer") &&
       (e.key === " " || e.key === "Enter" || e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")
     ) {
       return;

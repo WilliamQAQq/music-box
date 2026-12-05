@@ -1,4 +1,4 @@
-const VERSION = "v54";
+const VERSION = "v55";
 const SHELL_CACHE = "music-box-shell-" + VERSION;
 const DATA_CACHE = "music-box-data-" + VERSION;
 const AUDIO_CACHE = "music-box-audio-v3";
@@ -15,15 +15,15 @@ let audioLruPersistTimer = null;
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./js/theme-init.js?v=54",
-  "./style.css?v=54",
-  "./js/catalog-data.js?v=54",
-  "./js/user-state.js?v=54",
-  "./js/library-loader.js?v=54",
-  "./js/audio-fx.js?v=54",
-  "./js/lyrics.js?v=54",
-  "./js/studio-ui.js?v=54",
-  "./app.js?v=54",
+  "./js/theme-init.js?v=55",
+  "./style.css?v=55",
+  "./js/catalog-data.js?v=55",
+  "./js/user-state.js?v=55",
+  "./js/library-loader.js?v=55",
+  "./js/audio-fx.js?v=55",
+  "./js/lyrics.js?v=55",
+  "./js/studio-ui.js?v=55",
+  "./app.js?v=55",
   "./manifest.webmanifest",
 ];
 
@@ -173,6 +173,10 @@ async function ensureLruHydrated() {
 }
 
 async function persistAudioLru() {
+  if (audioLruPersistTimer) {
+    clearTimeout(audioLruPersistTimer);
+    audioLruPersistTimer = null;
+  }
   try {
     const dataCache = await caches.open(AUDIO_META_CACHE);
     const payload = JSON.stringify({ tick: audioLruTick, entries: Array.from(audioLruMap.entries()) });
@@ -195,11 +199,11 @@ function schedulePersistAudioLru() {
   }, 250);
 }
 
-function touchAudioCacheEntry(reqOrUrl) {
+function touchAudioCacheEntry(reqOrUrl, skipSchedule) {
   const keyUrl = typeof reqOrUrl === "string" ? reqOrUrl : (reqOrUrl && reqOrUrl.url) || "";
   if (keyUrl) {
     audioLruMap.set(keyUrl, ++audioLruTick);
-    schedulePersistAudioLru();
+    if (!skipSchedule) schedulePersistAudioLru();
   }
 }
 
@@ -231,7 +235,7 @@ function isAllowedAudioUrl(parsedUrl) {
   return false;
 }
 
-async function handleAudioRequest(request) {
+async function handleAudioRequest(request, fetchEvent) {
   await ensureLruHydrated();
   const rangeHeader = request.headers.get("range");
   const parsed = new URL(request.url);
@@ -242,7 +246,10 @@ async function handleAudioRequest(request) {
   const cached = await cache.match(cleanReq);
   if (cached && cached.status === 200) {
     if (!rangeHeader || /^bytes=0-\d*$/i.test(rangeHeader.trim())) {
-      touchAudioCacheEntry(cleanReq);
+      touchAudioCacheEntry(cleanReq, !!(fetchEvent && typeof fetchEvent.waitUntil === "function"));
+      if (fetchEvent && typeof fetchEvent.waitUntil === "function") {
+        fetchEvent.waitUntil(persistAudioLru());
+      }
     }
     return rangeHeader ? buildRangeResponse(cached, rangeHeader) : cached;
   }
@@ -250,8 +257,11 @@ async function handleAudioRequest(request) {
   try {
     const netRes = await fetch(request);
     if (!rangeHeader && netRes && netRes.status === 200 && (netRes.type === "basic" || netRes.type === "cors")) {
-      touchAudioCacheEntry(cleanReq);
-      cache.put(cleanReq, netRes.clone()).then(() => trimAudioCache(cache)).catch(() => {});
+      touchAudioCacheEntry(cleanReq, true);
+      const saveTask = cache.put(cleanReq, netRes.clone()).then(() => trimAudioCache(cache)).catch(() => {});
+      if (fetchEvent && typeof fetchEvent.waitUntil === "function") {
+        fetchEvent.waitUntil(saveTask);
+      }
     }
     return netRes;
   } catch (err) {
@@ -264,7 +274,10 @@ async function trimAudioCache(cache) {
   await ensureLruHydrated();
   const keys = await cache.keys();
   const excess = keys.length - MAX_CACHED_AUDIO;
-  if (excess <= 0) return;
+  if (excess <= 0) {
+    await persistAudioLru();
+    return;
+  }
   const ranked = keys.map((req, index) => ({
     req,
     index,
@@ -284,7 +297,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|webm)$/i.test(url.pathname) && isAllowedAudioUrl(url)) {
-    event.respondWith(handleAudioRequest(req));
+    event.respondWith(handleAudioRequest(req, event));
     return;
   }
   if (url.origin !== self.location.origin) return;
@@ -324,7 +337,7 @@ self.addEventListener("message", (event) => {
         if (!existing) {
           const res = await fetch(absUrl, { mode: reqMode });
           if (res && res.status === 200 && (res.type === "basic" || res.type === "cors")) {
-            touchAudioCacheEntry(absUrl);
+            touchAudioCacheEntry(absUrl, true);
             await cache.put(absUrl, res);
             await trimAudioCache(cache);
           }
@@ -340,12 +353,13 @@ self.addEventListener("message", (event) => {
         if (hasCachedAudioMetadataChanged(existing, headRes)) {
           const freshRes = await fetch(absUrl, { cache: "no-cache", mode: reqMode });
           if (freshRes && freshRes.status === 200 && (freshRes.type === "basic" || freshRes.type === "cors")) {
-            touchAudioCacheEntry(absUrl);
+            touchAudioCacheEntry(absUrl, true);
             await cache.put(absUrl, freshRes);
             await trimAudioCache(cache);
           }
         } else {
-          touchAudioCacheEntry(absUrl);
+          touchAudioCacheEntry(absUrl, true);
+          await persistAudioLru();
         }
       } catch (e) { /* ignore offline cache error */ }
     })());

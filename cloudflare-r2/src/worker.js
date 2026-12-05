@@ -143,12 +143,23 @@ function reconcileQuotaState(state, env, now = new Date()) {
   return next;
 }
 
+function isPrunedStorageFresh(remoteStorage, refTimestamp) {
+  if (!remoteStorage || String(remoteStorage.mode || "") !== "pruned") return false;
+  const syncMs = Date.parse(String(remoteStorage.updatedAt || ""));
+  const refMs = typeof refTimestamp === "number" ? refTimestamp : Date.parse(String(refTimestamp || ""));
+  if (!Number.isFinite(syncMs) || !Number.isFinite(refMs)) return false;
+  return refMs >= syncMs && refMs - syncMs < 24 * 3600 * 1000;
+}
+
 function applyRemoteStorageRecord(base, remoteStorage) {
   if (!remoteStorage || !Number.isFinite(Number(remoteStorage.bytes))) return base;
   const syncBytes = Math.max(0, Number(remoteStorage.bytes));
   const syncTs = String(remoteStorage.updatedAt || "");
+  const syncMode = String(remoteStorage.mode || "");
   const analyticsTs = String(base.analyticsSyncedAt || "");
-  if (!analyticsTs || (syncTs && syncTs >= analyticsTs)) {
+  if (syncMode === "incremental") {
+    base.storageBytes = Math.max(base.storageBytes || 0, syncBytes);
+  } else if (!analyticsTs || (syncTs && syncTs >= analyticsTs) || isPrunedStorageFresh(remoteStorage, analyticsTs)) {
     base.storageBytes = syncBytes;
   } else {
     base.storageBytes = Math.max(base.storageBytes || 0, syncBytes);
@@ -918,6 +929,7 @@ export async function handleRequest(request, env, ctx, now = new Date()) {
       await scheduleOrAwaitFlush(env, ctx, tracker, 1, 0, now);
       return jsonResponse({ error: "Unauthorized" }, 401, originState.corsOrigin);
     }
+    await scheduleOrAwaitFlush(env, ctx, tracker, 0, 0, now);
     const evaluation = evaluateQuotaShield(tracker, env);
     return jsonResponse(
       {
@@ -1270,7 +1282,9 @@ export async function handleScheduled(event, env, ctx) {
   if (telemetry) {
     next.monthlyClassB = Math.max(next.monthlyClassB || 0, telemetry.classB);
     next.monthlyClassA = Math.max(next.monthlyClassA || 0, telemetry.classA);
-    next.storageBytes = Math.max(next.storageBytes || 0, telemetry.storageBytes || 0);
+    if (!isPrunedStorageFresh(remoteStorage, telemetry.syncedAt)) {
+      next.storageBytes = Math.max(next.storageBytes || 0, telemetry.storageBytes || 0);
+    }
     next.analyticsSyncedAt = telemetry.syncedAt;
   }
   applyRemoteStorageRecord(next, remoteStorage);

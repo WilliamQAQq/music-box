@@ -81,7 +81,7 @@ npx.cmd wrangler secret put CF_ACCOUNT_ID --config cloudflare-r2/wrangler.toml  
 ```
 
 ### 改前端代码
-改完 `index.html / style.css / app.js / js/*.js` 后,**必须同步递增 `index.html`、`sw.js`、`tests/verify.mjs` 与本文件里的缓存版本号(当前为 `?v=54` / `VERSION = "v54"`)**,否则浏览器或 Service Worker 会继续命中旧缓存。
+改完 `index.html / style.css / app.js / js/*.js` 后,**必须同步递增 `index.html`、`sw.js`、`tests/verify.mjs` 与本文件里的缓存版本号(当前为 `?v=55` / `VERSION = "v55"`)**,否则浏览器或 Service Worker 会继续命中旧缓存。
 推送前必须先跑完下方全部 3 套测试(`worker.test.mjs`、`verify.mjs`、`e2e_smoke.mjs`),并执行 `git pull --rebase` 再 `git push`(避免与 Actions 机器人提交冲突)。
 
 ### 运行本地测试与静态检查

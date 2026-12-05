@@ -1001,6 +1001,16 @@ async function run() {
     assert.equal(await r2Page.textContent("#loudnessNormBtn"), "响度均衡：开");
     await r2Page.click("#studioCloseBtn");
 
+    // Enter Laufey tab, then verify Queue Drawer ArrowDown/ArrowUp does not change global volume
+    await r2Page.click("#queueToggleBtn");
+    await r2Page.waitForSelector("#queueDrawer:not([hidden]) .queue-act-btn");
+    const volBeforeQueueKeys = await r2Page.evaluate(() => Number(document.getElementById("volume").value));
+    await r2Page.focus("#queueDrawer .queue-act-btn");
+    await r2Page.keyboard.press("ArrowDown");
+    const volAfterQueueKeys = await r2Page.evaluate(() => Number(document.getElementById("volume").value));
+    assert.equal(volAfterQueueKeys, volBeforeQueueKeys, "ArrowDown inside Queue Drawer must not alter global volume slider");
+    await r2Page.click("#queueCloseBtn");
+
     // Enter Laufey tab, then switch to R2-only (0 Laufey tracks): tab must hide & auto-fallback without dead empty list
     await r2Page.click("#shelfTabLaufey");
     await r2Page.click("#settingsBtn");

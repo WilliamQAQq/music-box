@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v54", () => {
+test("HTML/SW/CSS structural invariants & asset version v55", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v54", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=54",
-    "js/catalog-data.js?v=54",
-    "js/user-state.js?v=54",
-    "js/library-loader.js?v=54",
-    "js/audio-fx.js?v=54",
-    "js/lyrics.js?v=54",
-    "js/studio-ui.js?v=54",
-    "app.js?v=54",
+    "js/theme-init.js?v=55",
+    "js/catalog-data.js?v=55",
+    "js/user-state.js?v=55",
+    "js/library-loader.js?v=55",
+    "js/audio-fx.js?v=55",
+    "js/lyrics.js?v=55",
+    "js/studio-ui.js?v=55",
+    "app.js?v=55",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v54", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=54"'), "index.html missing style.css?v=54");
+  assert.ok(html.includes('href="style.css?v=55"'), "index.html missing style.css?v=55");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,9 +119,9 @@ test("HTML/SW/CSS structural invariants & asset version v54", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v54";'), "sw.js VERSION must match v54");
+  assert.ok(sw.includes('const VERSION = "v55";'), "sw.js VERSION must match v55");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=54'), "index.html must reference ?v=54 assets");
+  assert.ok(html.includes('app.js?v=55'), "index.html must reference ?v=55 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
@@ -1568,4 +1568,209 @@ test("v54 regression: GitHub API fallback parses Live/Version/Orchestra suffixes
   const standard = byPath.get("music/Édith Piaf - La Vie en rose.mp3");
   assert.equal(standard.artist, "Édith Piaf");
   assert.equal(standard.title, "La Vie en rose");
+});
+
+test("v55 regression: lyrics.json timestamps are strictly monotonic across all entries (incl. Tipperary)", () => {
+  const lyricsMap = JSON.parse(fs.readFileSync(path.join(ROOT, "lyrics.json"), "utf8"));
+  const tsRe = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/;
+  const issues = [];
+  for (const [k, entry] of Object.entries(lyricsMap)) {
+    for (const fld of ["lrc", "tlyric"]) {
+      const txt = entry && entry[fld];
+      if (!txt) continue;
+      let prev = -1;
+      for (const ln of txt.split(/\r?\n/)) {
+        const m = tsRe.exec(ln);
+        if (!m) continue;
+        const frac = m[3] ? Number(m[3]) / Math.pow(10, m[3].length) : 0;
+        const t = Number(m[1]) * 60 + Number(m[2]) + frac;
+        if (t < prev) issues.push(`${k} (${fld}): ${t} < ${prev}`);
+        prev = t;
+      }
+    }
+  }
+  assert.deepEqual(issues, [], `Found non-monotonic timestamps: ${issues.join("; ")}`);
+});
+
+test("v55 regression: sleep timer expiration delays gain restore past 300ms WebAudio suspend window", async () => {
+  const { sandbox } = createBrowserSandbox();
+  sandbox.__mockNow = 1000000;
+  vm.runInContext("Date.now = () => __mockNow;", sandbox);
+  let tickFn = null;
+  let restoreTimerFn = null;
+  sandbox.setInterval = (fn) => { tickFn = fn; return 101; };
+  sandbox.clearInterval = (id) => { if (id === 101) tickFn = null; };
+  sandbox.setTimeout = (fn) => { restoreTimerFn = fn; return 202; };
+  sandbox.clearTimeout = (id) => { if (id === 202) restoreTimerFn = null; };
+
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/user-state.js");
+
+  const fades = [];
+  let expired = 0;
+  const ctrl = sandbox.__MusicBox.createUserStateController({
+    onSleepFade: (f) => fades.push(f),
+    onSleepExpire: () => { expired++; },
+  });
+  ctrl.setSleepTimer(1); // 60s countdown
+  assert.ok(typeof tickFn === "function", "Sleep timer must register polling interval");
+
+  // 4s remaining (< 10s fadeout window): fade attenuates
+  sandbox.__mockNow += 56000;
+  tickFn();
+  assert.ok(fades[fades.length - 1] < 0.5, "Should attenuate during last 10s fadeout");
+
+  // Timer expires: onSleepExpire fires AND sleepFadeFactor MUST NOT synchronously restore to 1 yet
+  sandbox.__mockNow += 5000;
+  tickFn();
+  assert.equal(expired, 1);
+  assert.ok(fades[fades.length - 1] < 0.5, "Must keep attenuated gain through 300ms WebAudio suspend window");
+  assert.ok(typeof restoreTimerFn === "function", "Must schedule delayed fade restoration past suspend window");
+
+  // Delayed restore timer fires cleanly once suspend completes
+  restoreTimerFn();
+  assert.equal(fades[fades.length - 1], 1, "After suspend window, sleepFadeFactor restores to 1");
+});
+
+test("v55 regression: lyrics.js preserves async loadForTrack & reloadCatalog across rebuilt track objects", async () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/lyrics.js");
+
+  let activeTrack = { title: "Song", artist: "Artist", path: "Artist/Song.mp3", url: "https://music-box-r2-gateway.chattsun268.workers.dev/media/Artist/Song.mp3?exp=100&sig=aaa" };
+  let releaseFetch;
+  sandbox.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes("lyrics.json")) {
+      return new Promise((r) => {
+        releaseFetch = () => r({
+          ok: true,
+          json: async () => ({
+            "https://music-box-r2-gateway.chattsun268.workers.dev/media/Artist/Song.mp3": { type: "synced", lrc: "[00:01.00]Revalidated Line" },
+          }),
+        });
+      });
+    }
+    return { ok: false, status: 404 };
+  };
+
+  const makeEl = () => ({
+    hidden: false, disabled: false, textContent: "", value: "", title: "", dataset: {}, style: {}, children: [],
+    offsetTop: 0, offsetHeight: 20, scrollTop: 0, clientHeight: 200, scrollHeight: 200,
+    scrollTo() { return Promise.resolve(); },
+    classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute() {}, removeAttribute() {}, addEventListener() {},
+    appendChild(c) { this.children.push(c); return c; },
+    replaceChildren(...children) { this.children = children; },
+    append(...children) { this.children = (this.children || []).concat(children); },
+  });
+  sandbox.document = {
+    body: { classList: { toggle() {} } },
+    createElement: () => makeEl(),
+    createDocumentFragment: () => makeEl(),
+    getElementById: () => makeEl(),
+  };
+  sandbox.requestAnimationFrame = () => 0;
+
+  const els = new Proxy({}, { get(t, k) { return (t[k] ||= makeEl()); } });
+  const ctrl = sandbox.__MusicBox.createLyricsController({
+    audio: { currentTime: 0, paused: true },
+    els,
+    getCurrentTrack: () => activeTrack,
+    defaultTrackSub: () => "sub",
+    safePlay: () => {},
+    toast: () => {},
+  });
+
+  const p = ctrl.loadForTrack(activeTrack);
+  // Simulate concurrent applyLibrary() rebuilding track object with rotated signed URL
+  activeTrack = { title: "Song", artist: "Artist", path: "Artist/Song.mp3", url: "https://music-box-r2-gateway.chattsun268.workers.dev/media/Artist/Song.mp3?exp=200&sig=bbb" };
+  releaseFetch();
+  await p;
+  const collectText = (n) => (!n ? "" : [n.textContent || "", ...(n.children || []).map(collectText)].join("\n"));
+  assert.ok(collectText(els.lyricsList).includes("Revalidated Line"), "Lyrics fetch must complete when canonical track matches rebuilt object");
+});
+
+test("v55 regression: sw.js persists LRU metadata even when cache size <= MAX_CACHED_AUDIO", async () => {
+  const swCode = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  const audioStore = new Map();
+  const metaStore = new Map();
+  const swHandlers = {};
+  const ctx = {
+    location: { origin: "https://williamqaqq.github.io", href: "https://williamqaqq.github.io/music-box/sw.js" },
+    addEventListener: (ev, fn) => { swHandlers[ev] = fn; },
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+    caches: {
+      open: async (name) => ({
+        async match(req) {
+          const k = typeof req === "string" ? req : req.url;
+          return name.includes("meta") ? metaStore.get(k) : audioStore.get(k);
+        },
+        async put(req, res) {
+          const k = typeof req === "string" ? req : req.url;
+          if (name.includes("meta")) metaStore.set(k, res);
+          else audioStore.set(k, res);
+        },
+        async keys() {
+          return Array.from(audioStore.keys()).map((u) => new Request(u));
+        },
+        async delete(req) {
+          const k = typeof req === "string" ? req : req.url;
+          audioStore.delete(k);
+        },
+      }),
+      keys: async () => [],
+      delete: async () => true,
+    },
+    fetch: async () => {
+      const r = new Response("MP3", { status: 200 });
+      Object.defineProperty(r, "type", { value: "basic" });
+      return r;
+    },
+    Request, Response, Headers, URL,
+    setTimeout: () => { throw new Error("Must await persistAudioLru inside waitUntil rather than deferring to timer"); },
+    clearTimeout: () => {},
+  };
+  ctx.self = ctx;
+  vm.runInNewContext(swCode, ctx);
+
+  const waits = [];
+  swHandlers.message({
+    data: { type: "CACHE_TRACK", url: "https://williamqaqq.github.io/music-box/music/a.mp3" },
+    waitUntil: (p) => waits.push(p),
+  });
+  await Promise.all(waits);
+  const persisted = await metaStore.get("./__audio-lru-v1__").json();
+  assert.equal(persisted.entries.length, 1, "Single-track CACHE_TRACK (<= 18) must persist LRU immediately inside waitUntil");
+});
+
+test("v55 regression: app.js queue nav, filtered deep-link queue insertion, reload restore & view sync invariants", () => {
+  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  assert.ok(
+    appJs.includes('target.closest(".playlist-item, #queueList, .queue-drawer")'),
+    "Global keydown handler must exempt #queueList and .queue-drawer arrows"
+  );
+  assert.ok(
+    appJs.includes('entry._tabIndex = entry.playRowBtn.tabIndex;'),
+    "Queue keyboard navigation must synchronize queueRowCache _tabIndex"
+  );
+  assert.ok(
+    appJs.includes('if (pos === -1) {\r\n      order.unshift(tIndex);\r\n      pos = 0;\r\n    }') ||
+    appJs.includes('if (pos === -1) {\n      order.unshift(tIndex);\n      pos = 0;\n    }'),
+    "prepareTrackAtTime must prepend filtered tracks into order so pos !== -1"
+  );
+  assert.ok(
+    appJs.includes('if (!els.playlist.children.length && tracks.length) {\r\n          applyFilter();\r\n        }') ||
+    appJs.includes('if (!els.playlist.children.length && tracks.length) {\n          applyFilter();\n        }'),
+    "setLoading(false) must restore playlist when reload fails with cached tracks in memory"
+  );
+  assert.ok(
+    appJs.includes('else if (activeView === "artist" && !isPersonalView)'),
+    "renderPlaylist must not emit fragmented artist headers inside personal collection view"
+  );
+  assert.ok(
+    appJs.includes('else if (!parseTrackShareHash(window.location.hash))'),
+    "initialDeepLinkHandled must wait for fresh revalidation if #track= hash target is missing from stale cache"
+  );
 });

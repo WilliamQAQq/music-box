@@ -172,7 +172,13 @@
     function stopSleepTicker() {
       clearInterval(sleepTicker);
       sleepTicker = null;
+      if (sleepFadeRestoreTimer) {
+        clearTimeout(sleepFadeRestoreTimer);
+        sleepFadeRestoreTimer = null;
+      }
     }
+
+    let sleepFadeRestoreTimer = null;
 
     function getSleepSnapshot() {
       const remMs = sleepMode === "countdown" ? Math.max(0, sleepEndAt - Date.now()) : 0;
@@ -216,7 +222,11 @@
           sleepEndAt = 0;
           sleepTargetMinutes = 0;
           if (typeof opts.onSleepExpire === "function") opts.onSleepExpire();
-          setSleepFade(1);
+          // 等待 300ms Web Audio suspend 窗口落地后再恢复增益，防止关机瞬间噪声/尾音突响
+          sleepFadeRestoreTimer = setTimeout(() => {
+            sleepFadeRestoreTimer = null;
+            if (sleepMode === "off") setSleepFade(1);
+          }, 380);
           emit("sleep", getSleepSnapshot());
           return;
         }

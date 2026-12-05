@@ -686,8 +686,8 @@
           }
           return;
         }
-        onLoadingChange(false);
         els.trackCount.textContent = "";
+        onLoadingChange(false);
         onBannerChange(true, settings);
         toast("加载失败：" + err.message, true);
       }
@@ -721,6 +721,8 @@
     }
 
     function resetQuotaDisplay(message) {
+      quotaReqSeq++;
+      if (els.refreshR2QuotaBtn) els.refreshR2QuotaBtn.removeAttribute("aria-busy");
       if (els.r2QuotaGrid) els.r2QuotaGrid.hidden = true;
       if (els.r2QuotaBadge) {
         els.r2QuotaBadge.textContent = "待查询";
@@ -735,13 +737,13 @@
     let lastQuotaFetchStartMs = 0;
 
     async function refreshR2Quota() {
-      const reqSeq = ++quotaReqSeq;
-      lastQuotaFetchStartMs = Date.now();
       const r2Base = normalizeR2BaseUrl(els.setR2Url ? els.setR2Url.value : settings.r2Url);
       if (!r2Base) {
         resetQuotaDisplay("请先填写有效的 Cloudflare R2 Worker 网关地址");
         return;
       }
+      const reqSeq = ++quotaReqSeq;
+      lastQuotaFetchStartMs = Date.now();
       const r2Key = els.setR2Key ? els.setR2Key.value.trim() : settings.r2Key;
       const headers = {};
       if (r2Key) headers["X-Music-Key"] = r2Key;

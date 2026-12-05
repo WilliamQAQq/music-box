@@ -74,6 +74,8 @@ def measure_replay_gain_db(path, ffmpeg_exe=None, target_lufs=-16.0, max_tp=-1.0
             [exe, "-v", "info", "-i", path, "-vn", "-af", "loudnorm=I=-16:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=60,
         )
         m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", proc.stderr, re.S)
@@ -392,10 +394,17 @@ def main(argv=None):
             to_upload.append((rel_key, abs_path, MEDIA_MIME.get(ext, "application/octet-stream"), digest))
 
     to_prune = sorted(set(prev_files.keys()) - set(media_files.keys())) if args.prune else []
+    unpruned_keys = set() if args.prune else (set(prev_files.keys()) - set(media_files.keys()))
+    unpruned_bytes = 0
+    for uk in unpruned_keys:
+        pmeta = prev_meta.get(uk)
+        if isinstance(pmeta, dict):
+            next_meta.setdefault(uk, pmeta)
+            unpruned_bytes += int(pmeta.get("size") or 0)
 
     manifest_bytes = json.dumps(tracks, ensure_ascii=False, indent=2).encode("utf-8")
     lyrics_bytes = json.dumps(ordered_lyrics, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    total_bytes = total_media_bytes + len(manifest_bytes) + len(lyrics_bytes)
+    total_bytes = total_media_bytes + unpruned_bytes + len(manifest_bytes) + len(lyrics_bytes)
     max_storage_bytes = int(max(0.1, args.max_storage_gb) * (1024 ** 3))
     used_mib = total_bytes / (1024 ** 2)
     cap_gib = max_storage_bytes / (1024 ** 3)
@@ -493,7 +502,8 @@ def main(argv=None):
             json.dump(
                 {
                     "bytes": total_bytes,
-                    "objects": len(media_files) + 2,
+                    "objects": len(media_files) + len(unpruned_keys) + 2,
+                    "mode": "pruned" if args.prune else "incremental",
                     "updatedAt": datetime.now(timezone.utc).isoformat(),
                 },
                 kf,

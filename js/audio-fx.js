@@ -2500,10 +2500,12 @@
       if (!audio.paused && isAmbientActive()) {
         connectAmbientBranch();
         ensureResumed();
+        updateGraph(false);
       } else if (!isAmbientActive() && ambientConnected) {
         updateGraph(true);
+      } else {
+        updateGraph(false);
       }
-      updateGraph(false);
       if (showToast && toast) {
         toast(
           modeId === "off"

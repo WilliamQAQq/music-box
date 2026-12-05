@@ -1141,3 +1141,88 @@ test("Edge Cache serves public JSON with zero R2 reads while preserving CORS iso
     globalThis.caches = origCaches;
   }
 });
+
+test("v55 regression: pruned storage ignores stale 24h peak across Cron & incremental sync never undercounts", async () => {
+  const originHeaders = { Origin: "https://williamqaqq.github.io" };
+  const nowIso = new Date().toISOString();
+  const prunedIso = new Date(Date.now() - 60 * 1000).toISOString();
+  const today = nowIso.slice(0, 10);
+  const month = nowIso.slice(0, 7);
+
+  const kv = makeMockKv({
+    "quota:state:v1": JSON.stringify({
+      day: today,
+      month,
+      dailyReqs: 1,
+      dailyKvWrites: 1,
+      monthlyClassB: 0,
+      monthlyClassA: 0,
+      storageBytes: 950,
+      tripped: true,
+      reason: "storage_limit",
+      trippedAt: prunedIso,
+    }),
+    "quota:storage:v1": JSON.stringify({
+      bytes: 400,
+      mode: "pruned",
+      updatedAt: prunedIso,
+    }),
+  });
+  const env = makeEnv({
+    MUSIC_QUOTA_KV: kv,
+    CF_ANALYTICS_TOKEN: "tok",
+    CF_ACCOUNT_ID: "acct",
+    MAX_STORAGE_BYTES: "800",
+    QUOTA_FLUSH_EVERY: "1",
+    QUOTA_CACHE_MS: "0",
+  });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        data: {
+          viewer: {
+            accounts: [
+              {
+                r2OperationsAdaptiveGroups: [],
+                r2StorageAdaptiveGroups: [
+                  { dimensions: { bucketName: "music-box-audio" }, max: { payloadSize: 950, metadataSize: 0 } },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+      { status: 200 }
+    );
+  try {
+    await handleScheduled({}, env);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  const quotaRes = await handleRequest(
+    new Request("https://worker.example/quota", { headers: originHeaders }),
+    env
+  );
+  assert.equal(quotaRes.status, 200);
+  const qJson = await quotaRes.json();
+  assert.equal(qJson.usage.storageBytes, 400, "Cron within 24h after --prune must not roll storage back up to pre-prune 24h peak");
+  assert.equal(qJson.shielded, false, "storage_limit must stay cleared after Cron reconciliation");
+  assert.equal(qJson.usage.dailyReqs, 1, "Monitoring /quota 200 must keep dailyReqs accurate without inflating blocked count");
+
+  // Incremental mode without --prune must never erase higher existing storage telemetry
+  await kv.put("quota:storage:v1", JSON.stringify({ bytes: 120, mode: "incremental", updatedAt: new Date().toISOString() }));
+  const incRes = await handleRequest(
+    new Request("https://worker.example/quota", { headers: originHeaders }),
+    makeEnv({
+      MUSIC_QUOTA_KV: kv,
+      MAX_STORAGE_BYTES: "800",
+      QUOTA_FLUSH_EVERY: "1",
+      QUOTA_CACHE_MS: "0",
+    })
+  );
+  const incJson = await incRes.json();
+  assert.equal(incJson.usage.storageBytes, 400, "Incremental sync must not shrink known bucket storageBytes");
+});

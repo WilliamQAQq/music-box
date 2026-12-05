@@ -712,6 +712,14 @@
       }
     }
 
+    function isSameTrack(a, b) {
+      if (!a || !b) return false;
+      if (a === b) return true;
+      const ka = a.path || canonicalTrackKey(a.url);
+      const kb = b.path || canonicalTrackKey(b.url);
+      return !!(ka && kb && ka === kb);
+    }
+
     async function loadForTrack(track) {
       if (!track) return;
       const reqSeq = ++lyricsReqSeq;
@@ -742,14 +750,18 @@
         hideToolbarForPending();
         setEmptyLyricsMessage("正在加载唱词库…");
         await loadCatalog(false);
-        if (reqSeq !== lyricsReqSeq || getCurrentTrack() !== track) return;
+        const curAfterCatalog = getCurrentTrack();
+        if (reqSeq !== lyricsReqSeq || !isSameTrack(curAfterCatalog, track)) return;
+        if (curAfterCatalog) track = curAfterCatalog;
         entry = lookupTrackLyrics(track);
       }
       if (!entry) {
         hideToolbarForPending();
         setEmptyLyricsMessage("正在检索唱词…");
         const fetched = await fetchLiveLyricsFallback(track);
-        if (reqSeq !== lyricsReqSeq || getCurrentTrack() !== track) return;
+        const curAfterFallback = getCurrentTrack();
+        if (reqSeq !== lyricsReqSeq || !isSameTrack(curAfterFallback, track)) return;
+        if (curAfterFallback) track = curAfterFallback;
         if (fetched) {
           const cacheKey = track.path || canonicalTrackKey(track.url);
           if (cacheKey) {
@@ -934,7 +946,7 @@
         const beforeTrack = getCurrentTrack();
         await loadCatalog(true);
         const current = getCurrentTrack();
-        if (current && current === beforeTrack && lyricsReqSeq === seqAtStart) {
+        if (current && isSameTrack(current, beforeTrack) && lyricsReqSeq === seqAtStart) {
           return loadForTrack(current);
         }
       },
