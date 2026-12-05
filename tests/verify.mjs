@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v53", () => {
+test("HTML/SW/CSS structural invariants & asset version v54", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v53", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=53",
-    "js/catalog-data.js?v=53",
-    "js/user-state.js?v=53",
-    "js/library-loader.js?v=53",
-    "js/audio-fx.js?v=53",
-    "js/lyrics.js?v=53",
-    "js/studio-ui.js?v=53",
-    "app.js?v=53",
+    "js/theme-init.js?v=54",
+    "js/catalog-data.js?v=54",
+    "js/user-state.js?v=54",
+    "js/library-loader.js?v=54",
+    "js/audio-fx.js?v=54",
+    "js/lyrics.js?v=54",
+    "js/studio-ui.js?v=54",
+    "app.js?v=54",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v53", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=53"'), "index.html missing style.css?v=53");
+  assert.ok(html.includes('href="style.css?v=54"'), "index.html missing style.css?v=54");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,9 +119,9 @@ test("HTML/SW/CSS structural invariants & asset version v53", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v53";'), "sw.js VERSION must match v53");
+  assert.ok(sw.includes('const VERSION = "v54";'), "sw.js VERSION must match v54");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=53'), "index.html must reference ?v=53 assets");
+  assert.ok(html.includes('app.js?v=54'), "index.html must reference ?v=54 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
@@ -1303,18 +1303,269 @@ test("v53 regression: resolveR2Track gainDb clamping & audio-fx ReplayGain level
   assert.equal(lastFallbackGain, 1, "Disabling loudness normalization must restore unity gain");
 });
 
-test("v53 regression: By-Album view works inside active genre & laufey 0-track fallback exists", () => {
+test("v54 regression: By-Album view works inside active genre & honors Laufey #viewToggle", () => {
   const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   assert.ok(
-    appJs.includes('const isAlbumSort = isAlbumFilter || (isLaufeyZone && activeGenre === "all") || (view === "album" && !isPersonalTabAll && !isAlbumFilter);'),
+    appJs.includes('const isAlbumSort = isAlbumFilter || (activeView === "album" && !isPersonalTabAll && !isAlbumFilter);'),
     "applyFilter must sort by album when view==='album' even with an active genre card selected"
   );
   assert.ok(
-    appJs.includes('(view === "album" && !isAlbumFiltered && !isPersonalView)'),
+    appJs.includes('const isAlbumGrouped = activeView === "album" && !isAlbumFiltered && !isPersonalView;'),
     "renderPlaylist must render album headers when view==='album' inside an active genre"
   );
   assert.ok(
     appJs.includes('if (shelfCategory === "laufey" && laufeyTrackCount === 0)'),
     "collectGenreItems must recover from empty laufey shelfCategory instead of showing a dead empty list"
   );
+  assert.ok(
+    appJs.includes('function getEffectiveView()') &&
+    appJs.includes('activeView === "artist" && !isPersonalTabAll') &&
+    appJs.includes('activeGenre === COLLECTION_FAVORITES ||') &&
+    appJs.includes('parsed.origin === R2_GATEWAY_ORIGIN'),
+    "app.js must expose effective Laufey view toggle, contiguous artist sorting, personal->salon filter reset, and unsigned R2 SW cache allowlist"
+  );
+});
+
+test("v54 regression: audio-fx resets fallback volume after baseGraph creation during fadeInOver", () => {
+  const { sandbox } = createBrowserSandbox();
+  sandbox.window.AudioContext = class FakeAudioContext {
+    constructor() {
+      this.currentTime = 0;
+      this.state = "running";
+      this.destination = { connect() {} };
+    }
+    createMediaElementSource() { return { connect() {}, disconnect() {} }; }
+    createGain() {
+      return {
+        gain: {
+          value: 1,
+          cancelScheduledValues() {},
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          setTargetAtTime() {},
+        },
+        connect() {},
+        disconnect() {},
+      };
+    }
+    createBiquadFilter() {
+      return {
+        type: "peaking",
+        frequency: { value: 0 },
+        Q: { value: 0 },
+        gain: { value: 0 },
+        connect() {},
+        disconnect() {},
+      };
+    }
+    createDynamicsCompressor() {
+      return {
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 1 },
+        attack: { value: 0 },
+        release: { value: 0 },
+        connect() {},
+        disconnect() {},
+      };
+    }
+    resume() { return Promise.resolve(); }
+  };
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/audio-fx.js");
+
+  const fallbackHistory = [];
+  const mockAudio = { paused: true, muted: false, volume: 1 };
+  const fx = sandbox.__MusicBox.createAudioFxController({
+    audio: mockAudio,
+    onFallbackGainChange: (g) => { fallbackHistory.push(g); },
+  });
+  fx.setVolumeBoost(150);
+  fx.fadeInOver(1500);
+  assert.ok(fallbackHistory.includes(0.05), "Before baseGraph initialization fadeInOver drops fallback gain to 0.05");
+  mockAudio.paused = false;
+  fx.onPlay();
+  assert.equal(
+    fallbackHistory[fallbackHistory.length - 1],
+    1,
+    "Once baseGraph initializes on play, fallback gain must reset to 1 instead of locking audio.volume at 0.05"
+  );
+});
+
+test("v54 regression: lyrics controller retries failed R2 lyrics.json independently & honors reloadCatalog", async () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/lyrics.js");
+
+  let r2Attempts = 0;
+  let localAttempts = 0;
+  let r2ShouldSucceed = false;
+  sandbox.__mockNow = 100000;
+  vm.runInContext("Date.now = () => __mockNow;", sandbox);
+  sandbox.fetch = async (url) => {
+    const s = String(url);
+    if (s === "lyrics.json") {
+      localAttempts++;
+      return { ok: true, json: async () => ({ "music/local.mp3": { type: "synced", lrc: "[00:01.00]Local Line" } }) };
+    }
+    if (s.endsWith("/lyrics.json")) {
+      r2Attempts++;
+      if (!r2ShouldSucceed) return { ok: false, status: 503 };
+      return { ok: true, json: async () => ({ "Laufey/track.mp3": { type: "synced", lrc: "[00:01.00]R2 Line" } }) };
+    }
+    return { ok: false, status: 404 };
+  };
+
+  let currentTrack = { title: "Local", artist: "Artist", path: "music/local.mp3", url: "music/local.mp3" };
+  const makeEl = () => ({
+    hidden: false,
+    disabled: false,
+    textContent: "",
+    value: "",
+    title: "",
+    dataset: {},
+    style: {},
+    children: [],
+    offsetTop: 0,
+    offsetHeight: 20,
+    scrollTop: 0,
+    clientHeight: 200,
+    scrollHeight: 200,
+    scrollTo() { return Promise.resolve(); },
+    classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute() {},
+    removeAttribute() {},
+    addEventListener() {},
+    appendChild(c) { this.children.push(c); return c; },
+    replaceChildren(...children) { this.children = children; },
+    append(...children) { this.children = (this.children || []).concat(children); },
+  });
+  sandbox.document = {
+    body: { classList: { toggle() {} } },
+    createElement: () => makeEl(),
+    createDocumentFragment: () => makeEl(),
+    getElementById: () => makeEl(),
+  };
+  sandbox.requestAnimationFrame = () => 0;
+  const els = new Proxy({
+    lyricsPanel: makeEl(),
+    lyricsCard: makeEl(),
+    lyricsTrackName: makeEl(),
+    lyricsScroll: makeEl(),
+    lyricsToggleBtn: makeEl(),
+    lyricsCloseBtn: makeEl(),
+    lyricsTransBtn: makeEl(),
+    lyricsExportBtn: makeEl(),
+    lyricsSearchBtn: makeEl(),
+    lyricsSearchBar: makeEl(),
+    lyricsSearchInput: makeEl(),
+    lyricsSearchCount: makeEl(),
+    trackSub: makeEl(),
+  }, { get(target, prop) { return (target[prop] ||= makeEl()); } });
+
+  const ctrl = sandbox.__MusicBox.createLyricsController({
+    audio: { currentTime: 0, paused: true },
+    els,
+    getCurrentTrack: () => currentTrack,
+    defaultTrackSub: () => "sub",
+    safePlay: () => {},
+    toast: () => {},
+  });
+  ctrl.setExternalLyricsSource("https://music-box-r2-gateway.chattsun268.workers.dev", "", "hybrid");
+
+  currentTrack = { title: "R2 Track", artist: "Laufey", path: "Laufey/track.mp3", url: "https://music-box-r2-gateway.chattsun268.workers.dev/media/Laufey/track.mp3" };
+  await ctrl.loadForTrack(currentTrack);
+  assert.equal(localAttempts, 1);
+  assert.equal(r2Attempts, 1);
+
+  sandbox.__mockNow += 3000;
+  await ctrl.loadForTrack(currentTrack);
+  assert.equal(r2Attempts, 1, "Failed R2 catalog must respect cooldown window");
+
+  r2ShouldSucceed = true;
+  sandbox.__mockNow += 15000;
+  await ctrl.loadForTrack(currentTrack);
+  assert.equal(localAttempts, 1, "Already-loaded local lyrics.json must not be refetched on partial R2 recovery");
+  assert.equal(r2Attempts, 2, "Missing R2 /lyrics.json must retry automatically once cooldown elapses");
+  const collectText = (n) => (!n ? "" : [n.textContent || "", ...(n.children || []).map(collectText)].join("\n"));
+  const renderedText = collectText(els.lyricsList);
+  assert.ok(renderedText.includes("R2 Line"), `Expected recovered R2 lyrics to render, got: ${renderedText}`);
+
+  await ctrl.reloadCatalog();
+  assert.equal(localAttempts, 2);
+  assert.equal(r2Attempts, 3);
+});
+
+test("v54 regression: GitHub API fallback parses Live/Version/Orchestra suffixes without mislabeling Title as Artist", async () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/library-loader.js");
+
+  sandbox.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes("/repos/")) {
+      if (s.includes("/git/trees/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            truncated: false,
+            tree: [
+              { type: "blob", path: "music/Beautiful Stranger - Live at The Symphony_spotdown.org.mp3" },
+              { type: "blob", path: "music/But Not For Me - Vocal Version_spotdown.org.mp3" },
+              { type: "blob", path: "music/Tchaikovsky Swan Lake Suite, Op. 20a I. Scene Swan Theme. Moderato - Berliner Philharmoniker.mp3" },
+              { type: "blob", path: "music/Édith Piaf - La Vie en rose.mp3" },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ default_branch: "main" }) };
+    }
+    return { ok: false, status: 404 };
+  };
+
+  let applied = null;
+  let forceReloadCalls = 0;
+  const makeEl = () => ({ hidden: false, textContent: "", value: "", addEventListener() {}, querySelectorAll() { return []; }, setAttribute() {}, removeAttribute() {}, focus() {}, classList: { toggle() {} } });
+  const loaderEls = new Proxy({}, { get(t, k) { return (t[k] ||= makeEl()); } });
+  const loader = sandbox.__MusicBox.createLibraryLoader({
+    els: loaderEls,
+    toast: () => {},
+    onApplyLibrary: (d) => { applied = d; },
+    onLoadingChange: () => {},
+    onBannerChange: () => {},
+    onBeforeModalOpen: () => {},
+    onSettingsResetFilter: () => {},
+    onExternalLyricsChange: () => {},
+    onForceReload: () => { forceReloadCalls++; },
+  });
+
+  const s = loader.getSettings();
+  s.owner = "WilliamQAQq";
+  s.repo = "music-box";
+  s.branch = "main";
+  s.path = "music";
+  s.sourceMode = "github";
+  s.r2Url = "";
+  s.r2Key = "";
+  await loader.loadLibrary(true);
+
+  assert.equal(forceReloadCalls, 1, "loadLibrary(true) must invoke onForceReload callback");
+  assert.ok(applied && applied.tracks.length === 4);
+  const byPath = new Map(applied.tracks.map((t) => [t.path, t]));
+
+  const symph = byPath.get("music/Beautiful Stranger - Live at The Symphony_spotdown.org.mp3");
+  assert.equal(symph.artist, "Laufey");
+  assert.equal(symph.title, "Beautiful Stranger (Live at The Symphony)");
+
+  const vocal = byPath.get("music/But Not For Me - Vocal Version_spotdown.org.mp3");
+  assert.equal(vocal.artist, "");
+  assert.equal(vocal.title, "But Not For Me (Vocal Version)");
+
+  const orch = byPath.get("music/Tchaikovsky Swan Lake Suite, Op. 20a I. Scene Swan Theme. Moderato - Berliner Philharmoniker.mp3");
+  assert.equal(orch.artist, "Berliner Philharmoniker");
+  assert.ok(orch.title.includes("Tchaikovsky Swan Lake"));
+
+  const standard = byPath.get("music/Édith Piaf - La Vie en rose.mp3");
+  assert.equal(standard.artist, "Édith Piaf");
+  assert.equal(standard.title, "La Vie en rose");
 });

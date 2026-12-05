@@ -43,6 +43,7 @@
     const onBeforeModalOpen = options.onBeforeModalOpen;
     const onSettingsResetFilter = options.onSettingsResetFilter;
     const onExternalLyricsChange = options.onExternalLyricsChange;
+    const onForceReload = options.onForceReload;
 
     let settings = Object.assign({}, DEFAULT_SETTINGS);
     let lastModalTrigger = null;
@@ -319,17 +320,32 @@
         const dir = slashIdx === -1 ? "" : p.slice(0, slashIdx);
 
         if (AUDIO_EXTS.indexOf(ext) !== -1) {
-          const rawStem = p.slice(p.lastIndexOf("/") + 1, dot)
+          const baseNoExt = p.slice(p.lastIndexOf("/") + 1, dot);
+          const hasSpotdownSuffix = /(_|\s)+spotdown\.org$/i.test(baseNoExt);
+          const rawStem = baseNoExt
             .replace(/(_|\s)+spotdown\.org$/i, "")
             .replace(/\s*\(SPOTISAVER\)$/i, "");
           let artist = "";
           let title = rawStem;
           const dashIdx = rawStem.indexOf(" - ");
           if (dashIdx > 0) {
-            artist = rawStem.slice(0, dashIdx).trim();
-            title = rawStem.slice(dashIdx + 3).trim();
+            const leftPart = rawStem.slice(0, dashIdx).trim();
+            const rightPart = rawStem.slice(dashIdx + 3).trim();
+            const cleanRight = rightPart.replace(/[_]+/g, " ").replace(/\s{2,}/g, " ").trim();
+            const VERSION_OR_ENSEMBLE_SUFFIX_RE = /^(?:Live(?:\s+at\b.*)?|(?:Vocal|Single|Album|Radio|Acoustic|Orchestral|Original)\s+Version(?:\s*[-_/]\s*.*)?|Remastered(?:\s+\d+)?|Without\s+Intro|Berliner\s+Philharmoniker)$/i;
+            if (/^Berliner\s+Philharmoniker$/i.test(cleanRight)) {
+              artist = cleanRight;
+              title = leftPart;
+            } else if ((hasSpotdownSuffix && rightPart.indexOf(" - ") === -1) || VERSION_OR_ENSEMBLE_SUFFIX_RE.test(cleanRight)) {
+              // 形如 "<Title> - Live at The Symphony_spotdown.org" 或 "<Title> - Vocal Version"：左侧为曲名，右侧为版本/现场后缀
+              artist = (/^Live at The Symphony$/i.test(cleanRight) || /Laufey/i.test(p)) ? "Laufey" : "";
+              title = cleanRight ? (leftPart + " (" + cleanRight + ")") : leftPart;
+            } else {
+              artist = leftPart;
+              title = rightPart;
+            }
           }
-          title = title.replace(/[_-]+/g, " ").trim();
+          title = title.replace(/[_-]+/g, " ").replace(/\s{2,}/g, " ").trim();
           const genre = inferGenre(artist, "", p);
           newTracks.push({ title, artist, album: "", genre, cover: "", path: p, dir, url: rawUrl(branch, p) });
         } else if (IMAGE_EXTS.indexOf(ext) !== -1) {
@@ -551,6 +567,9 @@
       }
 
       const seq = ++loadSeq;
+      if (force && typeof onForceReload === "function") {
+        try { onForceReload(); } catch (e) { /* ignore lyrics reload error */ }
+      }
       const useLocal = wantGh && canUseLocalManifest();
       const cache = force ? null : loadCache();
       const useCache = isCacheMatching(cache);

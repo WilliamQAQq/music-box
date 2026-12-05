@@ -905,9 +905,71 @@ async function run() {
     });
     assert.equal(favPreserved, true, "R2 favorite must remain preserved across temporary GitHub-only source switch");
 
-    // v53 E2E: Laufey Zone by album, By-Album view inside active genre, Loudness toggle & 0-Laufey fallback
+    // v54 E2E: Crossfade + EQ WebAudio handoff volume restoration, Personal->Salon reset, Laufey #viewToggle & R2 Zone
+    await r2Page.click("#studioBtn");
+    await r2Page.waitForSelector('button[data-xfade="4"]');
+    await r2Page.click('button[data-xfade="4"]');
+    await r2Page.click('#studioCloseBtn');
+
+    await r2Page.click(".playlist-item .playlist-play-btn");
+    await r2Page.waitForFunction(() => {
+      const a = document.getElementById("audio");
+      return a && !a.paused && a.readyState >= 1;
+    }, null, { timeout: 6000 });
+    await r2Page.click("#studioBtn");
+    await r2Page.waitForSelector('button.eq-preset-btn[data-preset="warm"]');
+    await r2Page.click('button.eq-preset-btn[data-preset="warm"]');
+    await r2Page.click("#studioCloseBtn");
+    await r2Page.click("#nextBtn");
+    await r2Page.waitForFunction(() => {
+      const a = document.getElementById("audio");
+      return a && !a.paused && a.readyState >= 1;
+    }, null, { timeout: 6000 });
+    const coldCrossfadeVol = await r2Page.evaluate(() => document.getElementById("audio").volume);
+    assert.ok(coldCrossfadeVol > 0.9, `Expected Crossfade + WebAudio audio.volume to stay ~1.0, got: ${coldCrossfadeVol}`);
+    await r2Page.click("#playBtn");
+    await r2Page.click("#studioBtn");
+    await r2Page.click('button.eq-preset-btn[data-preset="flat"]');
+    await r2Page.click('button[data-xfade="0"]');
+    await r2Page.click("#studioCloseBtn");
+
+    // Personal Favorites -> Salon tab switch must clear stale personal filter instead of showing empty Salon
+    await r2Page.click("#shelfTabPersonal");
+    await r2Page.waitForSelector('.genre-card[data-genre="__favorites__"] .genre-card-main');
+    await r2Page.click('.genre-card[data-genre="__favorites__"] .genre-card-main');
+    assert.equal(await r2Page.textContent("#genreStageTitle"), "我的珍藏");
+    await r2Page.click("#shelfTabSalon");
+    const salonResetCheck = await r2Page.evaluate(() => ({
+      salonSelected: document.getElementById("shelfTabSalon").getAttribute("aria-selected"),
+      stageHidden: document.getElementById("genreStage").hidden,
+      cardsCount: document.querySelectorAll("#genreShelf .genre-card").length,
+      itemsCount: document.querySelectorAll(".playlist-item").length,
+    }));
+    assert.equal(salonResetCheck.salonSelected, "true");
+    assert.equal(salonResetCheck.stageHidden, true, "Switching from Personal Favorites to Salon must clear stale genreStage");
+    assert.ok(salonResetCheck.cardsCount > 0 && salonResetCheck.itemsCount > 0, "Salon shelf & tracks must appear immediately");
+
+    // v53/v54 E2E: Laufey Zone by album + #viewToggle honoring + Loudness toggle & 0-Laufey fallback
     await r2Page.click("#shelfTabLaufey");
     await r2Page.waitForSelector('.genre-card[data-genre="__album__:A Night At The Symphony"]');
+    const laufeyDefaultView = await r2Page.evaluate(() => ({
+      albumPressed: document.querySelector('#viewToggle button[data-view="album"]').getAttribute("aria-pressed"),
+      headersCount: document.querySelectorAll(".playlist-header").length,
+    }));
+    assert.equal(laufeyDefaultView.albumPressed, "true", "Entering Laufey Zone must highlight album view button");
+    assert.ok(laufeyDefaultView.headersCount >= 1, "Entering Laufey Zone must group by album");
+
+    await r2Page.click('#viewToggle button[data-view="flat"]');
+    const laufeyFlatView = await r2Page.evaluate(() => ({
+      flatPressed: document.querySelector('#viewToggle button[data-view="flat"]').getAttribute("aria-pressed"),
+      headersCount: document.querySelectorAll(".playlist-header").length,
+      countText: document.getElementById("trackCount").textContent,
+    }));
+    assert.equal(laufeyFlatView.flatPressed, "true");
+    assert.equal(laufeyFlatView.headersCount, 0, "Clicking flat view inside Laufey Zone must flatten headers");
+    assert.equal(laufeyFlatView.countText.includes("张专辑"), false, "Flat view inside Laufey Zone must not report album count");
+
+    await r2Page.click('#viewToggle button[data-view="album"]');
     await r2Page.click('.genre-card[data-genre="__album__:A Night At The Symphony"] .genre-card-main');
     const laufeyAlbumCheck = await r2Page.evaluate(() => ({
       stageTitle: document.getElementById("genreStageTitle").textContent,

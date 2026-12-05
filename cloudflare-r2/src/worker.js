@@ -164,6 +164,8 @@ function getIsolateTracker(env) {
       state: null,
       pendingReqs: 0,
       pendingClassB: 0,
+      inflightReqs: 0,
+      inflightClassB: 0,
       dirtySince: 0,
       flushing: null,
     };
@@ -175,6 +177,8 @@ function getIsolateTracker(env) {
       state: null,
       pendingReqs: 0,
       pendingClassB: 0,
+      inflightReqs: 0,
+      inflightClassB: 0,
       dirtySince: 0,
       flushing: null,
     };
@@ -268,8 +272,8 @@ async function loadQuotaSnapshot(env, now = new Date()) {
 function evaluateQuotaShield(tracker, env) {
   const limits = getQuotaLimits(env);
   const s = tracker.state;
-  const effectiveDailyReqs = (s.dailyReqs || 0) + (tracker.pendingReqs || 0);
-  const effectiveClassB = (s.monthlyClassB || 0) + (tracker.pendingClassB || 0);
+  const effectiveDailyReqs = (s.dailyReqs || 0) + (tracker.pendingReqs || 0) + (tracker.inflightReqs || 0);
+  const effectiveClassB = (s.monthlyClassB || 0) + (tracker.pendingClassB || 0) + (tracker.inflightClassB || 0);
   const effectiveClassA = s.monthlyClassA || 0;
   const storageBytes = s.storageBytes || 0;
 
@@ -310,46 +314,74 @@ function evaluateQuotaShield(tracker, env) {
 async function flushQuotaTracker(env, tracker, forceTripReason = "", now = new Date()) {
   const kv = env && env.MUSIC_QUOTA_KV;
   if (!kv || typeof kv.put !== "function") return;
-  if (tracker.flushing) {
-    await tracker.flushing;
+  while (tracker.flushing) {
+    tracker.flushQueued = true;
+    try {
+      await tracker.flushing;
+    } catch {
+      // Allow queued callers to retry flush cleanly after an upstream error
+    }
+  }
+  tracker.flushQueued = false;
+
+  const addReqs = tracker.pendingReqs || 0;
+  const addClassB = tracker.pendingClassB || 0;
+  const alreadyTrippedSame =
+    forceTripReason &&
+    tracker.state &&
+    tracker.state.tripped &&
+    tracker.state.reason === forceTripReason;
+  if ((!forceTripReason || alreadyTrippedSame) && addReqs === 0 && addClassB === 0) {
+    return;
   }
 
+  // Drain pending deltas synchronously before awaiting KV reads so concurrent requests do not stampede
+  tracker.pendingReqs = 0;
+  tracker.pendingClassB = 0;
+  tracker.dirtySince = 0;
+  tracker.inflightReqs = (tracker.inflightReqs || 0) + addReqs;
+  tracker.inflightClassB = (tracker.inflightClassB || 0) + addClassB;
+
   const doFlush = async () => {
-    const addReqs = tracker.pendingReqs;
-    const addClassB = tracker.pendingClassB;
-    if (!forceTripReason && addReqs === 0 && addClassB === 0) return;
+    try {
+      const periods = currentUtcPeriods(now);
+      const [latestRemote, latestStorage] = await Promise.all([
+        readKvJson(kv, QUOTA_STATE_KEY),
+        readKvJson(kv, QUOTA_STORAGE_KEY),
+      ]);
+      const merged = mergeQuotaStates(tracker.state, latestRemote, latestStorage, env, now);
 
-    const periods = currentUtcPeriods(now);
-    const [latestRemote, latestStorage] = await Promise.all([
-      readKvJson(kv, QUOTA_STATE_KEY),
-      readKvJson(kv, QUOTA_STORAGE_KEY),
-    ]);
-    const merged = mergeQuotaStates(tracker.state, latestRemote, latestStorage, env, now);
-
-    merged.dailyReqs += addReqs;
-    merged.monthlyClassB += addClassB;
-    merged.updatedAt = periods.iso;
-    if (forceTripReason) {
-      merged.tripped = true;
-      merged.reason = forceTripReason;
-      merged.trippedAt = merged.trippedAt || periods.iso;
-    }
-
-    tracker.pendingReqs = Math.max(0, tracker.pendingReqs - addReqs);
-    tracker.pendingClassB = Math.max(0, tracker.pendingClassB - addClassB);
-    tracker.dirtySince = tracker.pendingReqs > 0 ? now.getTime() : 0;
-
-    const kvWriteCap = forceTripReason ? MAX_DAILY_KV_WRITES + 25 : MAX_DAILY_KV_WRITES;
-    if ((merged.dailyKvWrites || 0) < kvWriteCap) {
-      merged.dailyKvWrites = (merged.dailyKvWrites || 0) + 1;
-      try {
-        await kv.put(QUOTA_STATE_KEY, JSON.stringify(merged));
-      } catch (err) {
-        console.warn("KV quota write failed:", err);
+      merged.dailyReqs += addReqs;
+      merged.monthlyClassB += addClassB;
+      merged.updatedAt = periods.iso;
+      if (forceTripReason) {
+        merged.tripped = true;
+        merged.reason = forceTripReason;
+        merged.trippedAt = merged.trippedAt || periods.iso;
       }
+
+      const kvWriteCap = forceTripReason ? MAX_DAILY_KV_WRITES + 25 : MAX_DAILY_KV_WRITES;
+      if ((merged.dailyKvWrites || 0) < kvWriteCap) {
+        merged.dailyKvWrites = (merged.dailyKvWrites || 0) + 1;
+        try {
+          await kv.put(QUOTA_STATE_KEY, JSON.stringify(merged));
+        } catch (err) {
+          console.warn("KV quota write failed:", err);
+        }
+      }
+      tracker.state = merged;
+      tracker.loadedAt = now.getTime();
+    } catch (err) {
+      tracker.pendingReqs += addReqs;
+      tracker.pendingClassB += addClassB;
+      if (tracker.pendingReqs > 0 || tracker.pendingClassB > 0) {
+        tracker.dirtySince = tracker.dirtySince || now.getTime();
+      }
+      throw err;
+    } finally {
+      tracker.inflightReqs = Math.max(0, (tracker.inflightReqs || 0) - addReqs);
+      tracker.inflightClassB = Math.max(0, (tracker.inflightClassB || 0) - addClassB);
     }
-    tracker.state = merged;
-    tracker.loadedAt = now.getTime();
   };
 
   tracker.flushing = doFlush().finally(() => {
@@ -372,11 +404,18 @@ function scheduleOrAwaitFlush(env, ctx, tracker, reqDelta, classBDelta, now = ne
   const justTripped =
     evaluation.shielded && !tracker.state.tripped && evaluation.reason !== "manual_pause";
 
+  if (tracker.flushing && tracker.flushQueued && !justTripped) {
+    return Promise.resolve();
+  }
+
   if (
     justTripped ||
     tracker.pendingReqs >= flushEvery ||
     (dirtyAge >= flushIntervalMs && tracker.pendingReqs > 0)
   ) {
+    if (tracker.flushing && !justTripped) {
+      tracker.flushQueued = true;
+    }
     const tripReason = justTripped ? evaluation.reason : "";
     const p = flushQuotaTracker(env, tracker, tripReason, now);
     if (ctx && typeof ctx.waitUntil === "function" && !tripReason) {
@@ -1206,6 +1245,13 @@ export async function handleScheduled(event, env, ctx) {
   if (!kv || typeof kv.put !== "function") return;
 
   const tracker = getIsolateTracker(env);
+  if (tracker.flushing) {
+    try {
+      await tracker.flushing;
+    } catch {
+      // Ignore prior flush failure before cron reconciliation
+    }
+  }
   const [remoteState, remoteStorage, telemetry] = await Promise.all([
     readKvJson(kv, QUOTA_STATE_KEY),
     readKvJson(kv, QUOTA_STORAGE_KEY),
@@ -1218,6 +1264,7 @@ export async function handleScheduled(event, env, ctx) {
     next.monthlyClassB = (next.monthlyClassB || 0) + tracker.pendingClassB;
     tracker.pendingReqs = 0;
     tracker.pendingClassB = 0;
+    tracker.dirtySince = 0;
   }
 
   if (telemetry) {

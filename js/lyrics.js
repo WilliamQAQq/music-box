@@ -157,9 +157,14 @@
     let mobileLyricsOpen = false;
     let showTrans = storageGet(KEYS.LYRICS_TRANS, "1") !== "0";
 
+    const LYRICS_RETRY_COOLDOWN_MS = 10000;
     let lyricsCatalog = Object.create(null);
     let lyricsCatalogLoaded = false;
     let lyricsCatalogPromise = null;
+    let localCatalogOk = false;
+    let r2CatalogOk = false;
+    let localRetryAt = 0;
+    let r2RetryAt = 0;
     let externalLyricsUrl = "";
     let externalLyricsKey = "";
     let externalSourceMode = "hybrid";
@@ -310,35 +315,59 @@
       lyricsCatalog = Object.create(null);
       lyricsCatalogLoaded = false;
       lyricsCatalogPromise = null;
+      localCatalogOk = false;
+      r2CatalogOk = false;
+      localRetryAt = 0;
+      r2RetryAt = 0;
+    }
+
+    function needsCatalogLoad(nowMs) {
+      const now = nowMs || Date.now();
+      const wantLocal = externalSourceMode !== "r2";
+      const wantR2 = !!(externalLyricsUrl && externalSourceMode !== "github");
+      if (wantLocal && !localCatalogOk && now >= localRetryAt) return true;
+      if (wantR2 && !r2CatalogOk && now >= r2RetryAt) return true;
+      return false;
     }
 
     // 真正按需延迟拉取 lyrics.json（不再阻碍首屏渲染与冷启动带宽，并允许 304 协商缓存，同时叠加 R2 /lyrics.json）
     async function loadCatalog(force) {
       loadLiveCache();
-      if (force) {
+      const isForce = !!force;
+      if (isForce) {
         lyricsCatalogPromise = null;
         lyricsCatalogLoaded = false;
+        localCatalogOk = false;
+        r2CatalogOk = false;
+        localRetryAt = 0;
+        r2RetryAt = 0;
       }
       if (lyricsCatalogPromise) return lyricsCatalogPromise;
+      const now = Date.now();
+      if (!isForce && !needsCatalogLoad(now)) return Promise.resolve();
       const seq = ++catalogSeq;
       const activeMode = externalSourceMode;
       const activeUrl = externalLyricsUrl;
       const activeKey = externalLyricsKey;
+      const fetchLocal = activeMode !== "r2" && (isForce || (!localCatalogOk && now >= localRetryAt));
+      const fetchR2 = !!(activeUrl && activeMode !== "github") && (isForce || (!r2CatalogOk && now >= r2RetryAt));
+      if (!fetchLocal && !fetchR2) return Promise.resolve();
+
       const pendingPromise = (async () => {
-        const cacheMode = force ? "no-store" : "no-cache";
+        const cacheMode = isForce ? "no-store" : "no-cache";
         const tasks = [];
 
-        if (activeMode !== "r2") {
+        if (fetchLocal) {
           tasks.push(
             fetch("lyrics.json", { cache: cacheMode })
               .then(async (res) => (res.ok ? { ok: true, data: await res.json() } : { ok: false, data: null }))
               .catch(() => ({ ok: false, data: null }))
           );
         } else {
-          tasks.push(Promise.resolve({ ok: false, data: null }));
+          tasks.push(Promise.resolve({ ok: false, skipped: true, data: null }));
         }
 
-        if (activeUrl && activeMode !== "github") {
+        if (fetchR2) {
           const headers = {};
           if (activeKey) headers["X-Music-Key"] = activeKey;
           tasks.push(
@@ -347,10 +376,9 @@
               .catch(() => ({ ok: false, data: null }))
           );
         } else {
-          tasks.push(Promise.resolve({ ok: false, data: null }));
+          tasks.push(Promise.resolve({ ok: false, skipped: true, data: null }));
         }
 
-        let anyOk = false;
         try {
           const [localRes, r2Res] = await Promise.all(tasks);
           if (seq !== catalogSeq) return;
@@ -363,19 +391,34 @@
               }
             });
           };
-          if (localRes && localRes.ok) {
-            anyOk = true;
-            mergePlainDict(localRes.data);
+          if (!isForce) {
+            mergePlainDict(lyricsCatalog);
           }
-          if (r2Res && r2Res.ok) {
-            anyOk = true;
-            mergePlainDict(r2Res.data);
+          if (fetchLocal) {
+            if (localRes && localRes.ok) {
+              localCatalogOk = true;
+              localRetryAt = 0;
+              mergePlainDict(localRes.data);
+            } else {
+              localRetryAt = Date.now() + LYRICS_RETRY_COOLDOWN_MS;
+            }
+          }
+          if (fetchR2) {
+            if (r2Res && r2Res.ok) {
+              r2CatalogOk = true;
+              r2RetryAt = 0;
+              mergePlainDict(r2Res.data);
+            } else {
+              r2RetryAt = Date.now() + LYRICS_RETRY_COOLDOWN_MS;
+            }
           }
           lyricsCatalog = merged;
         } catch (e) { /* 若缺失则走在线兜底 */ } finally {
           if (seq === catalogSeq) {
-            lyricsCatalogLoaded = anyOk;
-            if (!anyOk) lyricsCatalogPromise = null;
+            const wantLocalNow = activeMode !== "r2";
+            const wantR2Now = !!(activeUrl && activeMode !== "github");
+            lyricsCatalogLoaded = (!wantLocalNow || localCatalogOk) && (!wantR2Now || r2CatalogOk);
+            lyricsCatalogPromise = null;
           }
         }
       })();
@@ -695,7 +738,7 @@
         }
       };
 
-      if (!entry && !lyricsCatalogLoaded) {
+      if (!entry && !lyricsCatalogLoaded && needsCatalogLoad()) {
         hideToolbarForPending();
         setEmptyLyricsMessage("正在加载唱词库…");
         await loadCatalog(false);
@@ -886,7 +929,15 @@
         bindEvents();
         updatePanelUI();
       },
-      reloadCatalog: () => loadCatalog(true),
+      reloadCatalog: async () => {
+        const seqAtStart = lyricsReqSeq;
+        const beforeTrack = getCurrentTrack();
+        await loadCatalog(true);
+        const current = getCurrentTrack();
+        if (current && current === beforeTrack && lyricsReqSeq === seqAtStart) {
+          return loadForTrack(current);
+        }
+      },
       setExternalLyricsSource,
       loadForTrack,
       syncToTime,

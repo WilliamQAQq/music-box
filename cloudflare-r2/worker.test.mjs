@@ -1105,6 +1105,38 @@ test("Edge Cache serves public JSON with zero R2 reads while preserving CORS iso
       healthQuotaEnv
     );
     assert.equal(afterHealthManifest.status, 503, "/health requests must count toward daily request quota shield");
+
+    // 14. Concurrent requests crossing QUOTA_FLUSH_EVERY serialize KV writes with exact dailyKvWrites accounting
+    const asyncKvStore = new Map();
+    const asyncKvStats = { gets: 0, puts: 0 };
+    const asyncKv = {
+      async get(key) {
+        asyncKvStats.gets++;
+        await new Promise((r) => setTimeout(r, 15));
+        return asyncKvStore.has(key) ? asyncKvStore.get(key) : null;
+      },
+      async put(key, val) {
+        asyncKvStats.puts++;
+        await new Promise((r) => setTimeout(r, 10));
+        asyncKvStore.set(key, String(val));
+      },
+    };
+    const raceEnv = makeEnv({
+      MUSIC_QUOTA_KV: asyncKv,
+      QUOTA_FLUSH_EVERY: "5",
+      QUOTA_CACHE_MS: "15000",
+    });
+    for (let i = 0; i < 4; i++) {
+      await handleRequest(new Request("https://worker.example/health"), raceEnv);
+    }
+    await Promise.all(
+      Array.from({ length: 6 }, () => handleRequest(new Request("https://worker.example/health"), raceEnv))
+    );
+    // Flush any remaining pendingReqs with a follow-up batch or verify exact KV write consistency
+    const persistedRace = JSON.parse(asyncKvStore.get("quota:state:v1") || "{}");
+    assert.equal(asyncKvStats.puts, persistedRace.dailyKvWrites, "dailyKvWrites must match actual kv.put calls under concurrency");
+    assert.ok(asyncKvStats.puts <= 2, `Expected <=2 serialized KV puts across 10 reqs (threshold 5), got ${asyncKvStats.puts}`);
+    assert.equal(persistedRace.dailyReqs, 10, "All 10 requests must be counted accurately across concurrent flushes");
   } finally {
     globalThis.caches = origCaches;
   }

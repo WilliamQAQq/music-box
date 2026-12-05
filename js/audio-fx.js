@@ -1135,6 +1135,19 @@
           masterGain,
           masterLimiter,
         };
+        // 一旦 Web Audio 主控图接管输出，必须将直通回退增益复位为 1，防止 Crossfade/防削峰回退音量被永久锁死
+        if (typeof options.onFallbackGainChange === "function") {
+          options.onFallbackGainChange(1);
+        }
+        if (fadeInUntilMs > Date.now()) {
+          const tNow = audioCtx.currentTime;
+          const remSec = Math.max(0.05, (fadeInUntilMs - Date.now()) / 1000);
+          const startGain = Math.max(0.05, Math.min(4.5, sleepFadeFactor * transitionFadeFactor * getPreampLinear()));
+          const targetGain = Math.max(0.02, Math.min(4.5, sleepFadeFactor * getPreampLinear()));
+          masterGain.gain.cancelScheduledValues(tNow);
+          masterGain.gain.setValueAtTime(startGain, tNow);
+          masterGain.gain.linearRampToValueAtTime(targetGain, tNow + remSec);
+        }
         return true;
       } catch (e) {
         console.warn("Web Audio base graph unavailable:", e);
@@ -2666,6 +2679,9 @@
       transitionFadeFactor = 1;
       const target = Math.max(0.02, Math.min(4.5, sleepFadeFactor * getPreampLinear()));
       if (baseGraph && audioCtx) {
+        if (typeof options.onFallbackGainChange === "function") {
+          options.onFallbackGainChange(1);
+        }
         const t = audioCtx.currentTime;
         baseGraph.masterGain.gain.cancelScheduledValues(t);
         baseGraph.masterGain.gain.setValueAtTime(0.05, t);
@@ -2676,9 +2692,12 @@
         fallbackFadeInterval = setInterval(() => {
           if (baseGraph && audioCtx) {
             clearTransitionTimers();
+            options.onFallbackGainChange(1);
             transitionFadeFactor = 1;
-            fadeInUntilMs = 0;
-            applyMasterFade(false);
+            if (Date.now() >= fadeInUntilMs) {
+              fadeInUntilMs = 0;
+              applyMasterFade(false);
+            }
             return;
           }
           const ratio = Math.min(1, (Date.now() - startMs) / ms);

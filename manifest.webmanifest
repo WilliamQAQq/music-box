@@ -1,7 +1,7 @@
 {
   "name": "GitHub 音乐盒 · 维多利亚留声机",
   "short_name": "留声机音乐盒",
-  "description": "维多利亚黑胶沙龙主题在线音乐播放器，支持 210 首曲目、双语音轨唱词、黑胶/合成器/6波段电台/4大声景 DSP、护眼暗夜模式与离线缓存。",
+  "description": "维多利亚黑胶沙龙主题在线音乐播放器，内置精选流派与 Laufey 专辑专区、双语音轨唱词、黑胶/合成器/6波段电台/5大声景 DSP、护眼暗夜模式与离线缓存。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

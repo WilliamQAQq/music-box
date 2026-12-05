@@ -81,8 +81,8 @@ npx.cmd wrangler secret put CF_ACCOUNT_ID --config cloudflare-r2/wrangler.toml  
 ```
 
 ### 改前端代码
-改完 `index.html / style.css / app.js / js/*.js` 后,**必须同步递增 `index.html` 与 `sw.js` 里的缓存版本号(当前为 `?v=53` / `VERSION = "v53"`)**。
-否则访问者浏览器或 Service Worker 会继续命中旧缓存,看不到更新(本项目踩过这个坑)。
+改完 `index.html / style.css / app.js / js/*.js` 后,**必须同步递增 `index.html`、`sw.js`、`tests/verify.mjs` 与本文件里的缓存版本号(当前为 `?v=54` / `VERSION = "v54"`)**,否则浏览器或 Service Worker 会继续命中旧缓存。
+推送前必须先跑完下方全部 3 套测试(`worker.test.mjs`、`verify.mjs`、`e2e_smoke.mjs`),并执行 `git pull --rebase` 再 `git push`(避免与 Actions 机器人提交冲突)。
 
 ### 运行本地测试与静态检查
 ```
@@ -104,10 +104,15 @@ python .github/gen_music_json.py   # 需要 mutagen: pip install mutagen
 - **浏览器缓存**:`music.json` 用 `no-store` 拉取(有本地缓存时先秒开缓存并后台静默更新),`sw.js` 对 HTML 导航请求采用 `networkFirst` 确保入口页不锁死旧版本;前端 JS/CSS 靠 `?v=` 版本号破缓存。
 - **`hidden` 属性**:style.css 里有全局 `[hidden]{display:none !important}`,不要删,否则带 `display` 样式的元素(如横幅)用 `hidden` 隐藏不掉。
 - **URL 编码**:前端用相对 URL(原样交给浏览器),API 兜底路径时按路径段 `encodeURIComponent`。
+- **旧版 Safari / iPadOS 语法兼容**:前端脚本严禁使用 ES2022/ES2023+ 非变异/新增方法(`toSorted`、`toSpliced`、`toReversed`、`Object.hasOwn`),改用 `.slice().sort()` / `.slice()` / `Object.prototype.hasOwnProperty.call()`(由 `tests/verify.mjs` 静态守卫)。
+- **Service Worker 缓存与安全边界**:`sw.js` 的离线音频 LRU 元数据必须留在无版本号的 `AUDIO_META_CACHE` 中(避免随 `VERSION` 升级被清空),任何读写前先 `await ensureLruHydrated()`;跨域音频缓存必须通过 `isAllowedAudioUrl()` 严格校检 origin 白名单,并始终跳过带 `?exp=&sig=` 的签名直链。
+- **零超额与数据安全红线**:严禁削弱 R2 网关的 80% 免费额度硬熔断、Origin/Referer 防盗链或安全策略来换取性能;严禁未经用户明确同意删除 R2 存储桶中已有曲目(如用户手动上传的独立音频)。
+- **DSP 与响度平衡原则**:背景声景必须作为衬底融入音乐、不得喧宾夺主;音效链需经 `masterLimiter` 防削峰杂音;R2 曲目保留无损 ReplayGain `gainDb` 响度均衡(`-16 LUFS` / `-1.0 dBTP` 上限,默认开启)。
+- **验证口径诚实原则**:汇报音质、声道或歌词校准结果时只陈述工具实测数据(码率、声道、时长差、包络相关系数、LUFS),未逐首人工听验时须明确标注,不得将自动检测夸大为人工听感验证。
 
 ## 技术要点(app.js)
 
-- 分组渲染与 Keyed DOM 复用:按 `genre` / `artist` 在列表中插入 `playlist-header` 吸顶标题,列表行按 URL、队列行按 URL+出现序号复用 DOM 节点 (`replaceChildren`),避免筛选、收藏与队列调序重建整棵 DOM 树;清单变更比对使用 64-bit FNV-1a 指纹签名(`sig`)。
+- 分组渲染与 Keyed DOM 复用:按 `genre` / `artist` / `album` 在列表中插入 `playlist-header` 吸顶标题(即便处于单一流派歌单内切换「按专辑」视图也保留专辑吸顶分组),列表行按 URL、队列行按 URL+出现序号复用 DOM 节点 (`replaceChildren`),避免筛选、收藏与队列调序重建整棵 DOM 树;清单变更比对使用 64-bit FNV-1a 指纹签名(`sig`)。
 - 性能与离线优化:`lyrics.json` 采用真正按需延迟加载(首屏冷启动 0 歌词字节请求),`timeupdate` 仅在跨整秒边界时更新 `#curTime`;频谱 Canvas 基于 `contentvisibilityautostatechange` / 页面可见性 / 暂停状态自动停帧节能;通过 `sw.js` 提供仅限 `http:`/`https:` 的 Range 安全离线音轨缓存(兼容本地 `file://` 直接打开)。
 - 个人雅集与留声机调音台:支持个人收藏(`♥` / `F` 键)、最近 45 首聆听历史、上次断点续播横幅、URL 分享直链(`#track=...&t=...`),以及 `<dialog popover="auto">` 顶层调音台(`E` 键,内置旧版 Safari/iPadOS `.studio-open` 固定定位降级兜底与 `max-width: 1120px` 平板双排播控适配):实时频谱、3 段 EQ + 预设、黑胶/合成器浓淡比例、0.75x–1.5x 保调倍速、0/2/4/6s Crossfade 曲间淡入淡出、睡眠定时(播完本曲/15/30/60 分钟渐弱停播)与 A-B 区间精听复读(`[ / ] / \`)。
 - 循环三档:`none → all → one`;`repeat-one` 类给按钮加"1"角标。
@@ -118,9 +123,9 @@ python .github/gen_music_json.py   # 需要 mutagen: pip install mutagen
 - 系统媒体键:Media Session API(初始化时注册一次,play/pause 分开处理);键盘:空格/方向键/N/P/M/L/V/S/R/Q/E/F/D/X/`/`/`?`/`[`/`]`/`\`,带 Ctrl/Alt/⌘ 时不拦截,设置弹窗与快捷键指南打开时只响应 Esc。
 - 搜索匹配标题/歌手/专辑/风格/路径,支持空格分隔多关键词 AND 防抖检索与一键清空/随缘落针(`X`)/定位当前曲目。
 - 生成脚本用 `mutagen.File(..., easy=True)`,mp3/m4a/flac/ogg 都能读歌手与风格标签。
-- 模拟黑胶/合成器/无线电台/环境声景/均衡 DSP: Web Audio API 延迟创建上下文与节点,关闭后 140ms 自动断开节点与停振 LFO,零空转开销;无线电台模式支持六大调频波段(短波 SW / 长波 LW / 调频 FM / 甚高频 VHF / 航空 AIR / 航海 SEA)与六种电波干扰噪声模式(天电静电 / 邻频哨叫 / 障碍遮挡 / 磁暴雷雨 / 塔台底噪 / 纯净无噪);环境背景音支持五大声景(雨天 / 雷暴 / 野外声 / 城市声 / 壁炉声);并通过 `masterGain` 与软削峰限制器(`masterLimiter`)实现前级响度增益、150% 音量扩展、Crossfade 与睡眠定时 10 秒柔顺渐弱。
+- 模拟黑胶/合成器/无线电台/环境声景/均衡 DSP: Web Audio API 延迟创建上下文与节点,关闭后 140ms 自动断开节点与停振 LFO,零空转开销;无线电台模式支持六大调频波段(短波 SW / 长波 LW / 调频 FM / 甚高频 VHF / 航空 AIR / 航海 SEA)与六种电波干扰噪声模式(天电静电 / 邻频哨叫 / 障碍遮挡 / 磁暴雷雨 / 塔台底噪 / 纯净无噪);环境背景音支持五大声景(雨天 / 雷暴 / 野外声 / 城市声 / 壁炉声);并通过 `masterGain`、ReplayGain `gainDb` 自动响度均衡与软削峰限制器(`masterLimiter`)实现前级响度增益、150% 音量扩展、Crossfade 与睡眠定时 10 秒柔顺渐弱。
 - 个人雅集支持跨标签页同步与 JSON 导出/导入备份恢复(`exportProfileData`/`importProfileData`)。
-- localStorage 键:`gh-theme-mode-v1`、`gh-music-box-settings-v2`、`gh-music-box-cache-v2`、`gh-shuffle`、`gh-repeat`、`gh-view-v2`、`gh-volume`、`gh-lyrics-open`、`gh-lyrics-trans`、`gh-lyrics-live-v1`、`gh-vinyl-fx`、`gh-synth-fx`、`gh-radio-fx`、`gh-radio-tuning-v1`、`gh-ambient-v1`、`gh-favorites-v1`、`gh-recent-v1`、`gh-resume-v1`、`gh-eq-v1`、`gh-fx-mix-v1`、`gh-speed-v1`、`gh-crossfade-v1`、`gh-spectrum-v1`。
+- localStorage 键:`gh-theme-mode-v1`、`gh-music-box-settings-v2`、`gh-music-box-cache-v2`、`gh-shuffle`、`gh-repeat`、`gh-view-v2`、`gh-volume`、`gh-lyrics-open`、`gh-lyrics-trans`、`gh-lyrics-live-v1`、`gh-vinyl-fx`、`gh-synth-fx`、`gh-radio-fx`、`gh-radio-tuning-v1`、`gh-ambient-v1`、`gh-favorites-v1`、`gh-recent-v1`、`gh-resume-v1`、`gh-eq-v1`、`gh-fx-mix-v1`、`gh-speed-v1`、`gh-crossfade-v1`、`gh-spectrum-v1`、`gh-loudness-norm-v1`。
 
 ## 交接对象
 

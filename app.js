@@ -29,6 +29,7 @@
     debounce,
     parseTrackShareHash,
     canonicalTrackKey,
+    DEFAULT_R2_GATEWAY,
   } = cat;
 
   const DEFAULT_DOC_TITLE = document.title || "GitHub 音乐盒 · 维多利亚留声机";
@@ -223,9 +224,21 @@
   let shuffle = storageGet(KEYS.SHUFFLE, "0") === "1";
   let repeat = storageGet(KEYS.REPEAT, "none");
   let view = storageGet(KEYS.VIEW, "genre");
+  let laufeyZoneView = "album";
   let activeGenre = "all";
   let shelfCategory = "all";
   let shelfTabsApi = null;
+
+  function getEffectiveView() {
+    return shelfCategory === "laufey" ? laufeyZoneView : view;
+  }
+
+  function syncViewToggleUI(targetView) {
+    if (!els.viewToggle) return;
+    els.viewToggle.querySelectorAll("button").forEach((b) => {
+      setPressedButtonState(b, b.dataset.view === targetView);
+    });
+  }
 
   let isSeeking = false;
   let lastVolume = 100;
@@ -355,11 +368,13 @@
     onSettingsResetFilter: () => {
       activeGenre = "all";
       shelfCategory = "all";
+      syncViewToggleUI(getEffectiveView());
       if (shelfTabsApi) shelfTabsApi.sync(false);
     },
     onExternalLyricsChange: (cfg) => {
       lyricsCtrl.setExternalLyricsSource(cfg.r2Url, cfg.r2Key, cfg.sourceMode);
     },
+    onForceReload: () => lyricsCtrl.reloadCatalog(),
   });
 
   /* ---------------- library apply & shelf ---------------- */
@@ -931,7 +946,8 @@
         }
       }
 
-      const isAlbumSort = isAlbumFilter || (isLaufeyZone && activeGenre === "all") || (view === "album" && !isPersonalTabAll && !isAlbumFilter);
+      const activeView = getEffectiveView();
+      const isAlbumSort = isAlbumFilter || (activeView === "album" && !isPersonalTabAll && !isAlbumFilter);
       if (isAlbumSort) {
         filteredTracks.sort((a, b) => {
           const ta = tracks[a];
@@ -953,7 +969,7 @@
           if (na !== nb) return na - nb;
           return a - b;
         });
-      } else if (view === "genre" && !isPersonalTabAll) {
+      } else if (activeView === "genre" && !isPersonalTabAll) {
         filteredTracks.sort((a, b) => {
           const ta = tracks[a];
           const tb = tracks[b];
@@ -963,6 +979,16 @@
           const ga = ta.genre || "其他典藏";
           const gb = tb.genre || "其他典藏";
           if (ga !== gb) return ZH_COLLATOR ? ZH_COLLATOR.compare(ga, gb) : ga.localeCompare(gb, "zh-CN");
+          return a - b;
+        });
+      } else if (activeView === "artist" && !isPersonalTabAll) {
+        filteredTracks.sort((a, b) => {
+          const sa = tracks[a].artist || "";
+          const sb = tracks[b].artist || "";
+          if (sa !== sb) {
+            if (!sa || !sb) return sa ? -1 : 1;
+            return ZH_COLLATOR ? ZH_COLLATOR.compare(sa, sb) : sa.localeCompare(sb, "zh-CN");
+          }
           return a - b;
         });
       }
@@ -1009,22 +1035,23 @@
       els.trackCount.textContent = "0 首";
       return;
     }
+    const activeView = getEffectiveView();
     const isAlbumFiltered = typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
     const isPersonalFilter = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT || (shelfCategory === "personal" && activeGenre === "all");
-    if (!isPersonalFilter && !isAlbumFiltered && ((shelfCategory === "laufey" && activeGenre === "all") || view === "album")) {
+    if (!isPersonalFilter && !isAlbumFiltered && activeView === "album") {
       const albums = new Set();
       for (let i = 0; i < len; i++) {
         const tr = tracks[filteredTracks[i]];
         albums.add(tr._laufeyAlbum || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "单曲与未分辑"));
       }
       els.trackCount.textContent = len + " 首 · " + albums.size + " 张专辑";
-    } else if (activeGenre !== "all" || view === "artist") {
+    } else if (activeGenre !== "all" || activeView === "artist") {
       const artists = new Set();
       for (let i = 0; i < len; i++) {
         artists.add(tracks[filteredTracks[i]].artist || "未分类");
       }
       els.trackCount.textContent = len + " 首 · " + artists.size + " 位歌手";
-    } else if (view === "genre" && shelfCategory !== "personal") {
+    } else if (activeView === "genre" && shelfCategory !== "personal") {
       const genres = new Set();
       for (let i = 0; i < len; i++) {
         genres.add(tracks[filteredTracks[i]].genre || "其他典藏");
@@ -1205,10 +1232,10 @@
     const activeK = currentIndex !== -1 ? filteredTracks.indexOf(currentIndex) : -1;
     const tabTargetK = activeK !== -1 ? activeK : 0;
 
+    const activeView = getEffectiveView();
     const isAlbumFiltered = typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
     const isPersonalView = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT || (shelfCategory === "personal" && activeGenre === "all");
-    const isAlbumGrouped = (shelfCategory === "laufey" && activeGenre === "all") ||
-      (view === "album" && !isAlbumFiltered && !isPersonalView);
+    const isAlbumGrouped = activeView === "album" && !isAlbumFiltered && !isPersonalView;
 
     if (isAlbumGrouped) {
       const albumCounts = new Map();
@@ -1232,7 +1259,7 @@
         }
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "album", tabTargetK));
       });
-    } else if (view === "genre" && activeGenre === "all" && shelfCategory !== "personal") {
+    } else if (activeView === "genre" && activeGenre === "all" && shelfCategory !== "personal") {
       const groupCounts = new Map();
       filteredTracks.forEach((tIndex) => {
         const g = tracks[tIndex].genre || "其他典藏";
@@ -1250,7 +1277,7 @@
         }
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "genre", tabTargetK));
       });
-    } else if (view === "artist" && activeGenre !== COLLECTION_FAVORITES && activeGenre !== COLLECTION_RECENT) {
+    } else if (activeView === "artist" && activeGenre !== COLLECTION_FAVORITES && activeGenre !== COLLECTION_RECENT) {
       let lastArtist = null;
       filteredTracks.forEach((tIndex, k) => {
         const artist = tracks[tIndex].artist || "未分类";
@@ -1264,7 +1291,7 @@
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "artist", tabTargetK));
       });
     } else {
-      const itemMode = isAlbumFiltered ? "album" : (view === "genre" ? "genre" : "flat");
+      const itemMode = isAlbumFiltered ? "album" : (activeView === "genre" ? "genre" : "flat");
       filteredTracks.forEach((tIndex, k) => {
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, itemMode, tabTargetK));
       });
@@ -1415,11 +1442,14 @@
 
   function setView(next) {
     if (next !== "genre" && next !== "artist" && next !== "album" && next !== "flat") next = "genre";
-    view = next;
-    storageSet(KEYS.VIEW, view);
-    els.viewToggle.querySelectorAll("button").forEach((b) => {
-      setPressedButtonState(b, b.dataset.view === view);
-    });
+    if (shelfCategory === "laufey") {
+      laufeyZoneView = next;
+      syncViewToggleUI(laufeyZoneView);
+    } else {
+      view = next;
+      storageSet(KEYS.VIEW, view);
+      syncViewToggleUI(view);
+    }
     applyFilter();
   }
 
@@ -2038,10 +2068,22 @@
     }
   }
 
-  function isSameOriginTrackUrl(url) {
+  const R2_GATEWAY_ORIGIN = (() => {
+    try { return DEFAULT_R2_GATEWAY ? new URL(DEFAULT_R2_GATEWAY).origin : ""; } catch (e) { return ""; }
+  })();
+
+  function isCacheableTrackUrl(url) {
     if (!url) return false;
     try {
-      return new URL(url, window.location.href).origin === window.location.origin;
+      const parsed = new URL(url, window.location.href);
+      if (parsed.origin === window.location.origin) return true;
+      return !!(
+        R2_GATEWAY_ORIGIN &&
+        parsed.origin === R2_GATEWAY_ORIGIN &&
+        parsed.pathname.indexOf("/media/") === 0 &&
+        !parsed.searchParams.has("sig") &&
+        !parsed.searchParams.has("exp")
+      );
     } catch (e) {
       return false;
     }
@@ -2061,7 +2103,7 @@
       return;
     }
     const targetUrl = tracks[currentIndex].url;
-    if (!targetUrl || swCachedUrls.has(targetUrl) || !isSameOriginTrackUrl(targetUrl)) return;
+    if (!targetUrl || swCachedUrls.has(targetUrl) || !isCacheableTrackUrl(targetUrl)) return;
     swCacheTimer = setTimeout(() => {
       swCacheTimer = null;
       if (
@@ -2808,12 +2850,24 @@
             activeGenre = "all";
           }
         } else if (shelfCategory === "laufey") {
+          laufeyZoneView = "album";
           if (activeGenre !== "all" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) !== 0) {
             activeGenre = "all";
           }
-        } else if (activeGenre !== "all" && (activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0 || (shelfCategory !== "all" && genreCategory(activeGenre) !== shelfCategory))) {
+        } else if (
+          activeGenre !== "all" &&
+          (
+            activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0 ||
+            (shelfCategory !== "all" && (
+              activeGenre === COLLECTION_FAVORITES ||
+              activeGenre === COLLECTION_RECENT ||
+              genreCategory(activeGenre) !== shelfCategory
+            ))
+          )
+        ) {
           activeGenre = "all";
         }
+        syncViewToggleUI(getEffectiveView());
         renderGenreShelf();
         applyFilter();
       }
