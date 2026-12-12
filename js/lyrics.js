@@ -52,10 +52,21 @@
     const main = parseTimedLines(entry.lrc || "");
     if (!main.timed.length) {
       if (main.plain.length) {
+        const transParsed = parseTimedLines(entry.tlyric || "");
+        const transLines = transParsed.plain.length
+          ? transParsed.plain
+          : transParsed.timed.map((item) => item.text);
+        let hasTrans = false;
+        const lines = main.plain.map((txt, idx) => {
+          const rawTr = transLines[idx] ? String(transLines[idx]).trim() : "";
+          const tr = (rawTr && rawTr !== "//" && rawTr !== txt) ? rawTr : "";
+          if (tr) hasTrans = true;
+          return { time: null, text: txt, trans: tr };
+        });
         return {
           type: "plain",
-          lines: main.plain.map((txt) => ({ time: null, text: txt, trans: "" })),
-          hasTrans: false,
+          lines: lines,
+          hasTrans: hasTrans,
         };
       }
       return { type: "none", lines: [], hasTrans: false };

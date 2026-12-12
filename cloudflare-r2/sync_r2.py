@@ -48,7 +48,28 @@ MEDIA_MIME = {
     ".gif": "image/gif",
 }
 
-KNOWN_CURATED_GENRES = set(gen_music.ARTIST_GENRE.values()) | set(gen_music.MANUAL_GENRE.values())
+KNOWN_CURATED_GENRES = set(gen_music.ARTIST_GENRE.values()) | set(gen_music.MANUAL_GENRE.values()) | {
+    "TFR · 官方原声与超事件",
+    "TFR · 东方之星 (Eastern Star)",
+    "TFR · 俄罗斯之春 (Vesna)",
+    "TFR · 十二月之子 (Deti Dekabrya)",
+    "TFR · 雄伟欧洲 (Majestic Europe)",
+    "TFR · 叛逆金属 (KISS)",
+    "TFR · 都市浪潮 (Urban Currents)",
+    "TFR · 东瀛电台 (Moshi Moshi)",
+}
+TFR_FOLDER_GENRE_MAP = {
+    "TFR Official OST & Superevents": "TFR · 官方原声与超事件",
+    "PLA Modern Anthems & EADI": "国歌军乐 · 中国",
+    "Radio Eastern Star": "TFR · 东方之星 (Eastern Star)",
+    "USA Factions & Civil War": "国歌军乐 · 美国",
+    "Radio Vesna": "TFR · 俄罗斯之春 (Vesna)",
+    "Radio Deti Dekabrya": "TFR · 十二月之子 (Deti Dekabrya)",
+    "Radio Majestic Europe": "TFR · 雄伟欧洲 (Majestic Europe)",
+    "Radio KISS": "TFR · 叛逆金属 (KISS)",
+    "Radio Urban Currents": "TFR · 都市浪潮 (Urban Currents)",
+    "Radio Moshi Moshi Nippon": "TFR · 东瀛电台 (Moshi Moshi)",
+}
 STATE_FILENAME = ".r2-sync-state.json"
 LYRICS_CACHE_FILENAME = ".r2-lyrics-cache.json"
 
@@ -223,10 +244,13 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False, 
                     trk_no, year = gen_music.read_track_extra_tags(full_path)
 
                     genre = gen_music.resolve_genre(fname, artist, raw_genre)
-                    if genre == "其他典藏" and rel_dir:
-                        top_folder = rel_dir.split("/")[0]
-                        if top_folder in KNOWN_CURATED_GENRES:
-                            genre = top_folder
+                    if rel_dir:
+                        parts = rel_dir.split("/")
+                        if parts[0] == "TFR" and len(parts) >= 2:
+                            if genre == "其他典藏":
+                                genre = TFR_FOLDER_GENRE_MAP.get(parts[1], "其他典藏")
+                        elif genre == "其他典藏" and parts[0] in KNOWN_CURATED_GENRES:
+                            genre = parts[0]
                     digest = sha256_file(full_path)
 
                 track_obj = {

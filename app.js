@@ -8,8 +8,11 @@
     COLLECTION_FAVORITES,
     COLLECTION_RECENT,
     COLLECTION_ALBUM_PREFIX,
+    COLLECTION_TFR_PREFIX,
     LAUFEY_ALBUMS,
     LAUFEY_ALBUM_META,
+    TFR_STATIONS,
+    TFR_STATION_META,
     MAX_ERROR_STREAK,
     GENRE_PRESETS,
     GENRE_META,
@@ -19,6 +22,8 @@
     isLaufeyTrack,
     canonicalLaufeyAlbum,
     laufeyAlbumRank,
+    inferTfrStation,
+    tfrStationRank,
     buildSearchKey,
     tokenizeQuery,
     matchesSearchTokens,
@@ -225,12 +230,23 @@
   let repeat = storageGet(KEYS.REPEAT, "none");
   let view = storageGet(KEYS.VIEW, "genre");
   let laufeyZoneView = "album";
+  let tfrZoneView = "album";
   let activeGenre = "all";
   let shelfCategory = "all";
   let shelfTabsApi = null;
 
+  function isLaufeyFilterId(g) {
+    return typeof g === "string" && g.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
+  }
+
+  function isTfrFilterId(g) {
+    return typeof g === "string" && g.indexOf(COLLECTION_TFR_PREFIX) === 0;
+  }
+
   function getEffectiveView() {
-    return shelfCategory === "laufey" ? laufeyZoneView : view;
+    if (shelfCategory === "laufey") return laufeyZoneView;
+    if (shelfCategory === "tfr") return tfrZoneView;
+    return view;
   }
 
   function syncViewToggleUI(targetView) {
@@ -430,6 +446,7 @@
       next._canonKey = canonicalTrackKey(next.url);
       next._genreRank = genreRank(genre || "其他典藏");
       next._laufeyAlbum = isLaufeyTrack(next) ? canonicalLaufeyAlbum(next) : "";
+      next._tfrStation = inferTfrStation(next);
       next._trackNo = Number(next.trackNo) || 0;
       return next;
     });
@@ -451,9 +468,17 @@
     pos = currentIndex !== -1 ? order.indexOf(currentIndex) : -1;
 
     const isPersonalGenre = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT;
-    const isAlbumGenre = typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
+    const isAlbumGenre = isLaufeyFilterId(activeGenre);
+    const isTfrGenre = isTfrFilterId(activeGenre);
     const targetAlbumId = isAlbumGenre ? activeGenre.slice(COLLECTION_ALBUM_PREFIX.length) : "";
-    if (activeGenre !== "all" && !isPersonalGenre && !(isAlbumGenre && tracks.some((t) => t._laufeyAlbum === targetAlbumId)) && !tracks.some((t) => (t.genre || "其他典藏") === activeGenre)) {
+    const targetTfrId = isTfrGenre ? activeGenre.slice(COLLECTION_TFR_PREFIX.length) : "";
+    if (
+      activeGenre !== "all" &&
+      !isPersonalGenre &&
+      !(isAlbumGenre && tracks.some((t) => t._laufeyAlbum === targetAlbumId)) &&
+      !(isTfrGenre && tracks.some((t) => t._tfrStation === targetTfrId)) &&
+      !tracks.some((t) => (t.genre || "其他典藏") === activeGenre)
+    ) {
       activeGenre = "all";
     }
 
@@ -494,14 +519,14 @@
     return { favCnt, recCnt };
   }
 
-  function updateShelfTabCounts(counts, laufeyAlbumCount) {
+  function updateShelfTabCounts(counts, laufeyAlbumCount, tfrStationCount) {
     if (!els.genreShelfTabs) return;
     let salonGenres = 0;
     let militaryGenres = 0;
     GENRE_PRESETS.forEach((p) => {
       if ((counts.get(p.id) || 0) > 0) {
         if (p.category === "military") militaryGenres++;
-        else salonGenres++;
+        else if (p.category === "salon") salonGenres++;
       }
     });
     let extraGenres = 0;
@@ -510,14 +535,17 @@
     });
     const totalGenres = salonGenres + militaryGenres + extraGenres;
     const { favCnt, recCnt } = getReachablePersonalCounts();
-    els.genreShelfTabs.hidden = totalGenres === 0;
+    els.genreShelfTabs.hidden = totalGenres === 0 && !tfrStationCount && !laufeyAlbumCount;
     els.genreShelfTabs.querySelectorAll(".shelf-tab").forEach((btn) => {
       const catId = btn.dataset.category;
       if (catId === "all") btn.textContent = "全部专区 (" + (totalGenres + 2) + ")";
       else if (catId === "personal") btn.textContent = "\u2665 我的雅集 (" + favCnt + (recCnt ? "+" + recCnt : "") + ")";
       else if (catId === "salon") btn.textContent = "\uD83C\uDFB7 沙龙流派 (" + salonGenres + ")";
       else if (catId === "military") btn.textContent = "\uD83C\uDFBA 国歌军乐 (" + militaryGenres + ")";
-      else if (catId === "laufey") {
+      else if (catId === "tfr") {
+        btn.hidden = !tfrStationCount;
+        btn.textContent = "\uD83D\uDD25 TFR 专区 (" + (tfrStationCount || 0) + ")";
+      } else if (catId === "laufey") {
         btn.hidden = !laufeyAlbumCount;
         btn.textContent = "\uD83C\uDFBB Laufey 专区 (" + (laufeyAlbumCount || 0) + ")";
       }
@@ -540,16 +568,20 @@
     const counts = new Map();
     const laufeyAlbumCounts = new Map();
     const laufeyAlbumCovers = new Map();
+    const tfrStationCounts = new Map();
+    const tfrStationCovers = new Map();
     let hasAnyGenre = false;
     let salonTrackCount = 0;
     let militaryTrackCount = 0;
     let laufeyTrackCount = 0;
+    let tfrTrackCount = 0;
     tracks.forEach((t) => {
       if (t.genre) hasAnyGenre = true;
       const g = t.genre || "其他典藏";
+      const gCat = genreCategory(g);
       counts.set(g, (counts.get(g) || 0) + 1);
-      if (genreCategory(g) === "military") militaryTrackCount++;
-      else salonTrackCount++;
+      if (gCat === "military") militaryTrackCount++;
+      else if (gCat !== "tfr") salonTrackCount++;
       if (t._laufeyAlbum) {
         laufeyTrackCount++;
         laufeyAlbumCounts.set(t._laufeyAlbum, (laufeyAlbumCounts.get(t._laufeyAlbum) || 0) + 1);
@@ -558,11 +590,20 @@
           if (cov) laufeyAlbumCovers.set(t._laufeyAlbum, cov);
         }
       }
+      if (t._tfrStation) {
+        tfrTrackCount++;
+        tfrStationCounts.set(t._tfrStation, (tfrStationCounts.get(t._tfrStation) || 0) + 1);
+        if (!tfrStationCovers.has(t._tfrStation)) {
+          const cov = t.cover || libraryLoader.lookupCover(covers, t.dir);
+          if (cov) tfrStationCovers.set(t._tfrStation, cov);
+        }
+      }
     });
     const laufeyAlbumCount = laufeyAlbumCounts.size;
-    if (shelfCategory === "laufey" && laufeyTrackCount === 0) {
+    const tfrStationCount = tfrStationCounts.size;
+    if ((shelfCategory === "laufey" && laufeyTrackCount === 0) || (shelfCategory === "tfr" && tfrTrackCount === 0)) {
       shelfCategory = "all";
-      if (typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0) {
+      if (isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre)) {
         activeGenre = "all";
       }
       syncViewToggleUI(getEffectiveView());
@@ -570,8 +611,56 @@
         shelfTabsApi.sync(false);
       }
     }
-    updateShelfTabCounts(counts, laufeyAlbumCount);
-    if (!hasAnyGenre && shelfCategory !== "personal" && shelfCategory !== "laufey") return [];
+    updateShelfTabCounts(counts, laufeyAlbumCount, tfrStationCount);
+    if (!hasAnyGenre && shelfCategory !== "personal" && shelfCategory !== "laufey" && shelfCategory !== "tfr") return [];
+
+    if (shelfCategory === "tfr") {
+      if (!tfrTrackCount) return [];
+      const tfrItems = [
+        {
+          id: "all",
+          category: "tfr",
+          flag: "\uD83D\uDD25",
+          name: "TFR 全部电台与原声",
+          sub: tfrStationCount + " 个模组电台与 OST 专辑 · 共 " + tfrTrackCount + " 首",
+          seal: "#b91c1c",
+          desc: "完整收录《钢铁雄心4：烈焰升腾》(The Fire Rises) 官方原声、当代解放军新军歌以及东方之星、Vesna、Deti Dekabrya、Majestic Europe、KISS、Urban Currents、Moshi Moshi 等全部阵营电台。",
+          count: tfrTrackCount,
+        },
+      ];
+      TFR_STATIONS.forEach((st) => {
+        const cnt = tfrStationCounts.get(st.id) || 0;
+        if (cnt > 0) {
+          tfrItems.push({
+            id: COLLECTION_TFR_PREFIX + st.id,
+            category: "tfr",
+            flag: st.flag || "",
+            name: st.id,
+            sub: st.zh,
+            seal: st.seal,
+            desc: st.desc,
+            cover: tfrStationCovers.get(st.id) || "",
+            count: cnt,
+          });
+        }
+        tfrStationCounts.delete(st.id);
+      });
+      tfrStationCounts.forEach((cnt, stId) => {
+        if (cnt > 0) {
+          tfrItems.push({
+            id: COLLECTION_TFR_PREFIX + stId,
+            category: "tfr",
+            name: stId,
+            sub: "TFR 模组电台精选",
+            seal: "#991b1b",
+            desc: "TFR 阵营电台曲目合集。",
+            cover: tfrStationCovers.get(stId) || "",
+            count: cnt,
+          });
+        }
+      });
+      return tfrItems;
+    }
 
     if (shelfCategory === "laufey") {
       if (!laufeyTrackCount) return [];
@@ -688,7 +777,7 @@
 
     GENRE_PRESETS.forEach((p) => {
       const cnt = counts.get(p.id) || 0;
-      if (cnt > 0 && (shelfCategory === "all" || p.category === shelfCategory)) {
+      if (cnt > 0 && p.category !== "tfr" && (shelfCategory === "all" || p.category === shelfCategory)) {
         items.push({
           id: p.id,
           category: p.category,
@@ -819,7 +908,23 @@
       meta = { seal: "#9f1239", desc: "私人收藏黑胶歌单（点击曲目右侧桃心或按 F 随时加入/移出）。", title: "我的珍藏" };
     } else if (activeGenre === COLLECTION_RECENT) {
       meta = { seal: "#b45309", desc: "按最近一次聆听顺序保存，最多收录 45 首历史曲目。", title: "最近聆听" };
-    } else if (typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0) {
+    } else if (isTfrFilterId(activeGenre)) {
+      const stationId = activeGenre.slice(COLLECTION_TFR_PREFIX.length);
+      const sm = TFR_STATION_META.get(stationId);
+      let stationCover = "";
+      for (let i = 0; i < tracks.length; i++) {
+        if (tracks[i]._tfrStation === stationId) {
+          stationCover = tracks[i].cover || libraryLoader.lookupCover(covers, tracks[i].dir);
+          if (stationCover) break;
+        }
+      }
+      meta = {
+        seal: sm ? sm.seal : "#b91c1c",
+        desc: sm ? (sm.zh ? "[" + sm.zh + "] " : "") + sm.desc : "TFR 阵营电台典藏歌单。",
+        title: stationId,
+        cover: stationCover,
+      };
+    } else if (isLaufeyFilterId(activeGenre)) {
       const albumId = activeGenre.slice(COLLECTION_ALBUM_PREFIX.length);
       const am = LAUFEY_ALBUM_META.get(albumId);
       let albumCover = "";
@@ -853,7 +958,7 @@
       }
     }
     if (els.clearGenreBtn) {
-      els.clearGenreBtn.textContent = shelfCategory === "laufey" ? "全部专辑" : "返回全馆";
+      els.clearGenreBtn.textContent = shelfCategory === "laufey" ? "全部专辑" : (shelfCategory === "tfr" ? "全部电台" : "返回全馆");
     }
     els.genreStageTitle.textContent = meta.title;
     els.genreStageDesc.textContent = meta.desc;
@@ -891,10 +996,10 @@
     let label = activeGenre;
     if (activeGenre === COLLECTION_FAVORITES) label = "我的珍藏";
     else if (activeGenre === COLLECTION_RECENT) label = "最近聆听";
-    else if (typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0) {
-      label = activeGenre.slice(COLLECTION_ALBUM_PREFIX.length);
-    } else if (activeGenre === "all") {
-      label = shelfCategory === "laufey" ? "Laufey 全部专辑" : shelfCategory === "military" ? "全部国歌军乐" : shelfCategory === "salon" ? "全部沙龙流派" : shelfCategory === "personal" ? "我的雅集" : "全部馆藏";
+    else if (isLaufeyFilterId(activeGenre)) label = activeGenre.slice(COLLECTION_ALBUM_PREFIX.length);
+    else if (isTfrFilterId(activeGenre)) label = activeGenre.slice(COLLECTION_TFR_PREFIX.length);
+    else if (activeGenre === "all") {
+      label = shelfCategory === "laufey" ? "Laufey 全部专辑" : shelfCategory === "tfr" ? "TFR 全部电台与原声" : shelfCategory === "military" ? "全部国歌军乐" : shelfCategory === "salon" ? "全部沙龙流派" : shelfCategory === "personal" ? "我的雅集" : "全部馆藏";
     }
     toast((shuffle ? "随机起奏：" : "正在播放歌单：") + label);
   }
@@ -932,8 +1037,11 @@
     } else {
       const isPersonalTabAll = shelfCategory === "personal" && activeGenre === "all";
       const isLaufeyZone = shelfCategory === "laufey";
-      const isAlbumFilter = typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
+      const isTfrZone = shelfCategory === "tfr";
+      const isAlbumFilter = isLaufeyFilterId(activeGenre);
+      const isTfrFilter = isTfrFilterId(activeGenre);
       const targetAlbum = isAlbumFilter ? activeGenre.slice(COLLECTION_ALBUM_PREFIX.length) : "";
+      const targetTfr = isTfrFilter ? activeGenre.slice(COLLECTION_TFR_PREFIX.length) : "";
       const favUrls = isPersonalTabAll ? new Set(userState.getFavoriteUrls()) : null;
       const recUrls = isPersonalTabAll ? new Set(userState.getRecentUrls()) : null;
 
@@ -942,10 +1050,14 @@
         const g = t.genre || "其他典藏";
         if (isAlbumFilter) {
           if (t._laufeyAlbum !== targetAlbum) continue;
+        } else if (isTfrFilter) {
+          if (t._tfrStation !== targetTfr) continue;
         } else if (activeGenre !== "all") {
           if (g !== activeGenre) continue;
         } else if (isLaufeyZone) {
           if (!t._laufeyAlbum) continue;
+        } else if (isTfrZone) {
+          if (!t._tfrStation) continue;
         } else if (isPersonalTabAll) {
           const tKey = t._canonKey || canonicalTrackKey(t.url);
           if (!favUrls.has(tKey) && !recUrls.has(tKey)) continue;
@@ -958,15 +1070,28 @@
       }
 
       const activeView = getEffectiveView();
-      const isAlbumSort = isAlbumFilter || (activeView === "album" && !isPersonalTabAll && !isAlbumFilter);
+      const isZoneSubFiltered = isAlbumFilter || isTfrFilter;
+      const isAlbumSort = isZoneSubFiltered || (activeView === "album" && !isPersonalTabAll);
       if (isAlbumSort) {
         filteredTracks.sort((a, b) => {
           const ta = tracks[a];
           const tb = tracks[b];
-          const aa = ta._laufeyAlbum || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "单曲与未分辑");
-          const ab = tb._laufeyAlbum || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "单曲与未分辑");
+          const aa = isLaufeyZone
+            ? (ta._laufeyAlbum || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "单曲与未分辑"))
+            : isTfrZone
+            ? (ta._tfrStation || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "TFR 精选"))
+            : (ta._laufeyAlbum || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "单曲与未分辑"));
+          const ab = isLaufeyZone
+            ? (tb._laufeyAlbum || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "单曲与未分辑"))
+            : isTfrZone
+            ? (tb._tfrStation || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "TFR 精选"))
+            : (tb._laufeyAlbum || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "单曲与未分辑"));
           if (aa !== ab) {
-            if (ta._laufeyAlbum && tb._laufeyAlbum) {
+            if (isTfrZone && ta._tfrStation && tb._tfrStation) {
+              const rka = tfrStationRank(aa);
+              const rkb = tfrStationRank(ab);
+              if (rka !== rkb) return rka - rkb;
+            } else if (ta._laufeyAlbum && tb._laufeyAlbum) {
               const rka = laufeyAlbumRank(aa);
               const rkb = laufeyAlbumRank(ab);
               if (rka !== rkb) return rka - rkb;
@@ -1047,15 +1172,18 @@
       return;
     }
     const activeView = getEffectiveView();
-    const isAlbumFiltered = typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
+    const isZoneFiltered = isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre);
     const isPersonalFilter = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT || (shelfCategory === "personal" && activeGenre === "all");
-    if (!isPersonalFilter && !isAlbumFiltered && activeView === "album") {
+    if (!isPersonalFilter && !isZoneFiltered && activeView === "album") {
       const albums = new Set();
       for (let i = 0; i < len; i++) {
         const tr = tracks[filteredTracks[i]];
-        albums.add(tr._laufeyAlbum || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "单曲与未分辑"));
+        const grp = shelfCategory === "tfr"
+          ? (tr._tfrStation || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "TFR 精选"))
+          : (tr._laufeyAlbum || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "单曲与未分辑"));
+        albums.add(grp);
       }
-      els.trackCount.textContent = len + " 首 · " + albums.size + " 张专辑";
+      els.trackCount.textContent = len + " 首 · " + albums.size + (shelfCategory === "tfr" ? " 个电台" : " 张专辑");
     } else if (activeGenre !== "all" || (!isPersonalFilter && activeView === "artist")) {
       const artists = new Set();
       for (let i = 0; i < len; i++) {
@@ -1244,13 +1372,16 @@
     const tabTargetK = activeK !== -1 ? activeK : 0;
 
     const activeView = getEffectiveView();
-    const isAlbumFiltered = typeof activeGenre === "string" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0;
+    const isZoneFiltered = isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre);
     const isPersonalView = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT || (shelfCategory === "personal" && activeGenre === "all");
-    const isAlbumGrouped = activeView === "album" && !isAlbumFiltered && !isPersonalView;
+    const isAlbumGrouped = activeView === "album" && !isZoneFiltered && !isPersonalView;
 
     if (isAlbumGrouped) {
       const albumCounts = new Map();
-      const resolveAlbumGroup = (t) => t._laufeyAlbum || (t.album && t.album.toLowerCase() !== "unknown album" ? t.album : "单曲与未分辑");
+      const isTfrZone = shelfCategory === "tfr";
+      const resolveAlbumGroup = (t) => isTfrZone
+        ? (t._tfrStation || (t.album && t.album.toLowerCase() !== "unknown album" ? t.album : "TFR 精选"))
+        : (t._laufeyAlbum || (t.album && t.album.toLowerCase() !== "unknown album" ? t.album : "单曲与未分辑"));
       filteredTracks.forEach((tIndex) => {
         const al = resolveAlbumGroup(tracks[tIndex]);
         albumCounts.set(al, (albumCounts.get(al) || 0) + 1);
@@ -1262,10 +1393,11 @@
         if (al !== lastAlbum) {
           lastAlbum = al;
           const am = LAUFEY_ALBUM_META.get(al);
-          const yr = (am && am.year) || t.year || "";
+          const sm = TFR_STATION_META.get(al);
+          const yr = (am && am.year) || (!sm ? t.year : "") || "";
           const hdr = document.createElement("li");
           hdr.className = "playlist-header";
-          hdr.textContent = al + (yr ? " · " + yr : "") + " (" + albumCounts.get(al) + " 首)";
+          hdr.textContent = (sm && sm.flag ? sm.flag + " " : "") + al + (yr ? " · " + yr : "") + (sm && sm.zh ? " · " + sm.zh : "") + " (" + albumCounts.get(al) + " 首)";
           frag.appendChild(hdr);
         }
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "album", tabTargetK));
@@ -1302,7 +1434,7 @@
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "artist", tabTargetK));
       });
     } else {
-      const itemMode = isAlbumFiltered ? "album" : (activeView === "genre" ? "genre" : "flat");
+      const itemMode = isZoneFiltered ? "album" : (activeView === "genre" ? "genre" : "flat");
       filteredTracks.forEach((tIndex, k) => {
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, itemMode, tabTargetK));
       });
@@ -1457,6 +1589,9 @@
     if (shelfCategory === "laufey") {
       laufeyZoneView = next;
       syncViewToggleUI(laufeyZoneView);
+    } else if (shelfCategory === "tfr") {
+      tfrZoneView = next;
+      syncViewToggleUI(tfrZoneView);
     } else {
       view = next;
       storageSet(KEYS.VIEW, view);
@@ -2889,13 +3024,19 @@
           }
         } else if (shelfCategory === "laufey") {
           laufeyZoneView = "album";
-          if (activeGenre !== "all" && activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) !== 0) {
+          if (activeGenre !== "all" && !isLaufeyFilterId(activeGenre)) {
+            activeGenre = "all";
+          }
+        } else if (shelfCategory === "tfr") {
+          tfrZoneView = "album";
+          if (activeGenre !== "all" && !isTfrFilterId(activeGenre)) {
             activeGenre = "all";
           }
         } else if (
           activeGenre !== "all" &&
           (
-            activeGenre.indexOf(COLLECTION_ALBUM_PREFIX) === 0 ||
+            isLaufeyFilterId(activeGenre) ||
+            isTfrFilterId(activeGenre) ||
             (shelfCategory !== "all" && (
               activeGenre === COLLECTION_FAVORITES ||
               activeGenre === COLLECTION_RECENT ||

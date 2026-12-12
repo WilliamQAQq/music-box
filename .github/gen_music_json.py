@@ -171,10 +171,9 @@ ARTIST_GENRE = {
     "中国人民解放军军乐团": "国歌军乐 · 中国",
     "中央乐团合唱团": "国歌军乐 · 中国",
     "中国人民解放军总政歌舞团": "国歌军乐 · 中国",
-    "百代唱片 (pathé records)": "国歌军乐 · 中国",
-    "中国人民解放军": "国歌军乐 · 中国",
-    "八路军战士合唱团": "国歌军乐 · 中国",
-    "粤语合唱团": "国歌军乐 · 中国",
+    "中国人民解放军军乐团 / 合唱团": "国歌军乐 · 中国",
+    "中国武警男声合唱团": "国歌军乐 · 中国",
+    "解放军合唱团": "国歌军乐 · 中国",
 
     # 10. 国歌军乐 · 美国 (National Anthems & Military Marches - USA)
     "the united states military ensemble": "国歌军乐 · 美国",
@@ -258,17 +257,12 @@ ARTIST_GENRE = {
 }
 
 MANUAL_GENRE = {
-    # 国歌军乐 · 中国 (10)
+    # 国歌军乐 · 中国 (5 经典保留 + R2 现代军歌扩充)
     "中国人民解放军军乐团 - 义勇军进行曲 (中华人民共和国国歌).mp3": "国歌军乐 · 中国",
     "中央乐团合唱团 - 歌唱祖国.mp3": "国歌军乐 · 中国",
     "中央乐团合唱团 - 保卫黄河.mp3": "国歌军乐 · 中国",
     "中国人民解放军总政歌舞团 - 游击队歌.mp3": "国歌军乐 · 中国",
     "中央乐团合唱团 - 我们走在大路上.mp3": "国歌军乐 · 中国",
-    "百代唱片 (Pathé Records) - 义勇军进行曲 (1935年原版唱片).mp3": "国歌军乐 · 中国",
-    "中国人民解放军 - 东方红 (1963年录音).mp3": "国歌军乐 · 中国",
-    "八路军战士合唱团 - 八路军进行曲 (1939年原始录音).mp3": "国歌军乐 · 中国",
-    "中国人民解放军军乐团 - 义勇军进行曲 (1978-1982年版).mp3": "国歌军乐 · 中国",
-    "粤语合唱团 - 义勇军进行曲 (粤语版).mp3": "国歌军乐 · 中国",
 
     # 国歌军乐 · 美国 (10)
     "United States Military Ensemble - The Star-Spangled Banner.mp3": "国歌军乐 · 美国",
@@ -718,7 +712,7 @@ def fetch_online_lyrics(artist, title, album, target_dur):
 def resolve_genre(fname, artist, raw_genre):
     if fname in MANUAL_GENRE:
         return MANUAL_GENRE[fname]
-    if raw_genre and raw_genre.startswith("国歌军乐"):
+    if raw_genre and (raw_genre.startswith("国歌军乐") or raw_genre.startswith("TFR")):
         return raw_genre
     if artist:
         mapped = ARTIST_GENRE.get(artist.strip().lower())

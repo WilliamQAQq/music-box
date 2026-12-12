@@ -1011,7 +1011,24 @@ async function run() {
     assert.equal(volAfterQueueKeys, volBeforeQueueKeys, "ArrowDown inside Queue Drawer must not alter global volume slider");
     await r2Page.click("#queueCloseBtn");
 
-    // Enter Laufey tab, then switch to R2-only (0 Laufey tracks): tab must hide & auto-fallback without dead empty list
+    // v56 E2E: TFR Zone tabs, station cards, view switching & auto-fallback
+    await r2Page.click("#shelfTabTfr");
+    await r2Page.waitForSelector('.genre-card[data-genre="__tfr__:人民解放军现代军歌 · EADI"]');
+    const tfrDefaultState = await r2Page.evaluate(() => ({
+      tfrSelected: document.getElementById("shelfTabTfr").getAttribute("aria-selected"),
+      albumPressed: document.querySelector('#viewToggle button[data-view="album"]').getAttribute("aria-pressed"),
+      headersCount: document.querySelectorAll(".playlist-header").length,
+      cardCount: document.querySelectorAll("#genreShelf .genre-card").length,
+    }));
+    assert.equal(tfrDefaultState.tfrSelected, "true");
+    assert.equal(tfrDefaultState.albumPressed, "true", "Entering TFR Zone must highlight station/album view");
+    assert.ok(tfrDefaultState.headersCount >= 1 && tfrDefaultState.cardCount >= 2, "TFR Zone must render station cards and headers");
+
+    await r2Page.click('.genre-card[data-genre="__tfr__:人民解放军现代军歌 · EADI"] .genre-card-main');
+    assert.equal(await r2Page.textContent("#genreStageTitle"), "人民解放军现代军歌 · EADI");
+    assert.ok((await r2Page.locator(".playlist-item").count()) >= 1);
+
+    // Enter Laufey tab, then switch to R2-only (0 Laufey & 0 TFR tracks): tabs must hide & auto-fallback without dead empty list
     await r2Page.click("#shelfTabLaufey");
     await r2Page.click("#settingsBtn");
     await r2Page.click('input[name="sourceMode"][value="r2"]');
@@ -1019,10 +1036,12 @@ async function run() {
     await r2Page.waitForFunction(() => document.querySelectorAll(".playlist-item").length === 1);
     const fallbackState = await r2Page.evaluate(() => ({
       laufeyHidden: document.getElementById("shelfTabLaufey").hidden,
+      tfrHidden: document.getElementById("shelfTabTfr").hidden,
       allTabSelected: document.getElementById("shelfTabAll").getAttribute("aria-selected"),
     }));
     assert.equal(fallbackState.laufeyHidden, true, "Laufey tab must hide when library has 0 Laufey tracks");
-    assert.equal(fallbackState.allTabSelected, "true", "Active shelf tab must auto-fallback to All when Laufey has 0 tracks");
+    assert.equal(fallbackState.tfrHidden, true, "TFR tab must hide when library has 0 TFR tracks");
+    assert.equal(fallbackState.allTabSelected, "true", "Active shelf tab must auto-fallback to All when zone has 0 tracks");
 
     assert.deepEqual(r2Errors, [], `R2 E2E hit unexpected errors: ${r2Errors.join(" | ")}`);
     await r2Ctx.close();

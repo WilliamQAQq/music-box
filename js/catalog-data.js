@@ -33,6 +33,7 @@
   const COLLECTION_FAVORITES = "__favorites__";
   const COLLECTION_RECENT = "__recent__";
   const COLLECTION_ALBUM_PREFIX = "__album__:";
+  const COLLECTION_TFR_PREFIX = "__tfr__:";
 
   const LAUFEY_ALBUMS = [
     {
@@ -137,6 +138,195 @@
     return LAUFEY_ALBUM_RANK.has(albumId) ? LAUFEY_ALBUM_RANK.get(albumId) : 999;
   }
 
+  const TFR_STATIONS = [
+    {
+      id: "TFR Official OST & Superevents",
+      flag: "🎛️",
+      zh: "官方原声带 · 超事件危机主题",
+      seal: "#991b1b",
+      desc: "Ayden George、Deadrin 与 Karl Casey 创作的模组定制原声与各国超事件主题配乐。",
+      aliases: ["tfr official ost & superevents", "the fire rises (original soundtrack)", "the fire rises ost", "tfr ost", "tfr official ost"],
+    },
+    {
+      id: "人民解放军现代军歌 · EADI",
+      flag: "🇨🇳",
+      zh: "东亚防务倡议 · 当代解放军战歌与进行曲",
+      seal: "#de2910",
+      desc: "《强军战歌》《钢铁洪流进行曲》《当那一天来临》等当代解放军高燃军歌，与「国歌军乐 · 中国」零重复双线联动。",
+      aliases: ["pla modern anthems & eadi", "pla modern anthems", "人民解放军现代军歌 · eadi", "人民解放军现代军歌 · 东亚防务 (eadi)", "eadi"],
+    },
+    {
+      id: 'Radio "Eastern Star"',
+      flag: "🏮",
+      zh: "东方之星电台 · 现代华语独立与摇滚",
+      seal: "#b91c1c",
+      desc: "跨越海峡与长城的现代华语独立乐队、后摇滚与时代金曲（含唐朝、刺猬、惘闻、蛙池等）。",
+      aliases: ['radio "eastern star"', "radio eastern star", "eastern star", "东方之星"],
+    },
+    {
+      id: "TFR USA · 联邦与内战电台",
+      flag: "🦅",
+      zh: "第二次美国内战 · 各派系战歌与进行曲",
+      seal: "#1e3a8a",
+      desc: "美国联邦军方进行曲、Lincoln 序曲与内战分裂派系主题曲，核心军歌同步充实「国歌军乐 · 美国」。",
+      aliases: ["tfr usa · 联邦与内战电台", "tfr usa · 联邦与内战各派", "usa factions & civil war", "tfr usa", "american civil war"],
+    },
+    {
+      id: 'Radio "Vesna"',
+      flag: "📻",
+      zh: "俄罗斯之春 · 俄语流行与爱国新声",
+      seal: "#be123c",
+      desc: "横跨当代的俄语流行与爱国金曲（t.A.T.u.、Lyube、Oleg Gazmanov、Gluk'Oza、SHAMAN 等）。",
+      aliases: ['radio "vesna"', "radio vesna", "vesna", "俄罗斯之春"],
+    },
+    {
+      id: 'Radio "Deti Dekabrya"',
+      flag: "🎸",
+      zh: "十二月之子 · 俄语摇滚与当代军乐",
+      seal: "#7f1d1d",
+      desc: "苏联及俄罗斯地下摇滚传奇（Kino、DDT、Bi-2 等）联袂俄军红旗歌舞团与现代进行曲。",
+      aliases: ['radio "deti dekabrya"', "radio deti dekabrya", "deti dekabrya", "十二月之子"],
+    },
+    {
+      id: 'Radio "Majestic Europe"',
+      flag: "🇪🇺",
+      zh: "雄伟欧洲 · 德国军乐与欧陆风潮",
+      seal: "#1d4ed8",
+      desc: "德国联邦国防军/普鲁士行军进行曲联袂泛欧德语、法语、意语、波兰语摇滚与合成器流行金曲。",
+      aliases: ['radio "majestic europe"', "radio majestic europe", "majestic europe", "雄伟欧洲"],
+    },
+    {
+      id: 'Radio "KISS"',
+      flag: "⚡",
+      zh: "KISS 电台 · 叛逆金属与工业重摇滚",
+      seal: "#4c1d95",
+      desc: "重金属、硬核摇滚与另类工业战歌（Green Day、Rammstein、A Perfect Circle、Ministry 等）。",
+      aliases: ['radio "kiss"', "radio kiss", "kiss"],
+    },
+    {
+      id: 'Radio "Urban Currents"',
+      flag: "🌆",
+      zh: "都市浪潮 · 欧美独立电子与摩登流行",
+      seal: "#0284c7",
+      desc: "当代欧美独立舞曲、合成器流行与都市霓虹电音（MGMT、Justice、Yeah Yeah Yeahs、M83 等）。",
+      aliases: ['radio "urban currents"', "radio urban currents", "urban currents", "都市浪潮"],
+    },
+    {
+      id: 'Radio "Moshi Moshi Nippon"',
+      flag: "⛩️",
+      zh: "东瀛电台 · 日系摇滚与 PDTO",
+      seal: "#b45309",
+      desc: "日系摇滚、另类流行与太平洋防务主题（The Birthday、RADWIMPS、TMGE 等）。",
+      aliases: ['radio "moshi moshi nippon"', "radio moshi moshi", "radio moshi moshi nippon", "moshi moshi", "moshi moshi nippon", "东瀛电台"],
+    },
+  ];
+
+  const TFR_STATION_META = new Map(TFR_STATIONS.map((s) => [s.id, s]));
+  const TFR_STATION_RANK = new Map(TFR_STATIONS.map((s, idx) => [s.id, idx]));
+  const TFR_STATION_ALIAS_MAP = new Map();
+  TFR_STATIONS.forEach((s) => {
+    TFR_STATION_ALIAS_MAP.set(s.id.toLowerCase(), s.id);
+    if (Array.isArray(s.aliases)) {
+      s.aliases.forEach((al) => TFR_STATION_ALIAS_MAP.set(String(al).toLowerCase(), s.id));
+    }
+  });
+
+  const TFR_CROSSOVER_TITLE_MAP = {
+    "义勇军进行曲 (中华人民共和国国歌)": "人民解放军现代军歌 · EADI",
+    "歌唱祖国": "人民解放军现代军歌 · EADI",
+    "保卫黄河": "人民解放军现代军歌 · EADI",
+    "游击队歌": "人民解放军现代军歌 · EADI",
+    "我们走在大路上": "人民解放军现代军歌 · EADI",
+    "我不能隨便說": 'Radio "Eastern Star"',
+    "別去糟蹋": 'Radio "Eastern Star"',
+    "找自己": 'Radio "Eastern Star"',
+    "明天更漫長": 'Radio "Eastern Star"',
+    "大風吹": 'Radio "Eastern Star"',
+    "爛泥": 'Radio "Eastern Star"',
+    "食人夢": 'Radio "Eastern Star"',
+    "怒放的生命": 'Radio "Eastern Star"',
+    "向陽花": 'Radio "Eastern Star"',
+    "蓝莲花": 'Radio "Eastern Star"',
+    "Han People": 'Radio "Eastern Star"',
+    "Allowing Some Artists To Get Rich First (Yun Xu Bu Fen Yi Shu Jia Xian Fu Qi Lai)": 'Radio "Eastern Star"',
+    "國際歌": 'Radio "Eastern Star"',
+    "天堂": 'Radio "Eastern Star"',
+    "火車駛向雲外，夢安魂於九霄": 'Radio "Eastern Star"',
+    "說書人": 'Radio "Eastern Star"',
+    "说书人": 'Radio "Eastern Star"',
+    "新长征路上的摇滚": 'Radio "Eastern Star"',
+    "大石碎胸口": 'Radio "Eastern Star"',
+    "泥河": 'Radio "Eastern Star"',
+    "嚎叫俱樂部 (Live版)": 'Radio "Eastern Star"',
+    "迷航": 'Radio "Eastern Star"',
+    "大地雷公": 'Radio "Eastern Star"',
+    "花桥": 'Radio "Eastern Star"',
+    "恶人先告状": 'Radio "Eastern Star"',
+    "玛卡瑞纳": 'Radio "Eastern Star"',
+    "最後一個海灘少年": 'Radio "Eastern Star"',
+    "東莞（Dong Guan）": 'Radio "Eastern Star"',
+    "大家免著驚": 'Radio "Eastern Star"',
+    "河流": 'Radio "Eastern Star"',
+    "抓狂": 'Radio "Eastern Star"',
+    "漫步人生路": 'Radio "Eastern Star"',
+    "你看到的我": 'Radio "Eastern Star"',
+    "Call to Muster and Battle Cry of Freedom": "TFR USA · 联邦与内战电台",
+    "The Star-Spangled Banner (星条旗之歌)": "TFR USA · 联邦与内战电台",
+    "Battle Hymn of the Republic (共和国战歌)": "TFR USA · 联邦与内战电台",
+    "The Caissons Go Rolling Along (战车向前进 - 陆军军歌)": "TFR USA · 联邦与内战电台",
+    "The Marines' Hymn (海军陆战队赞歌)": "TFR USA · 联邦与内战电台",
+    "State Anthem of the Soviet Union (牢不可破的联盟)": 'Radio "Deti Dekabrya"',
+    "The Sacred War (神圣的战争 / Священная война)": 'Radio "Deti Dekabrya"',
+    "Farewell of Slavianka (告别斯拉夫少女)": 'Radio "Deti Dekabrya"',
+    "Polyushko-polye (草原啊草原 / Полюшко-поле)": 'Radio "Deti Dekabrya"',
+    "Along the Vales and Hills (跨过高山，越过平原)": 'Radio "Deti Dekabrya"',
+    "Katyusha (Катюша)": 'Radio "Deti Dekabrya"',
+    "Preußens Gloria (普鲁士荣誉进行曲)": 'Radio "Majestic Europe"',
+    "Das Lied der Deutschen (德意志之歌 - 德国国歌)": 'Radio "Majestic Europe"',
+    "Erika (艾丽卡 - 德军行军歌)": 'Radio "Majestic Europe"',
+    "Alte Kameraden (旧友进行曲)": 'Radio "Majestic Europe"',
+    "Der Königgrätzer Marsch (柯尼希格雷茨进行曲)": 'Radio "Majestic Europe"',
+    "Der Hohenfriedberger Marsch (霍亨弗里德贝格进行曲)": 'Radio "Majestic Europe"',
+    "Yorckscher Marsch (约克进行曲)": 'Radio "Majestic Europe"',
+    "Midnight City": 'Radio "Urban Currents"',
+  };
+
+  function inferTfrStation(track) {
+    if (!track || typeof track !== "object") return "";
+    if (track.tfrStation && TFR_STATION_META.has(track.tfrStation)) return track.tfrStation;
+    const rawPath = String(track.path || track.url || "").replace(/\\/g, "/");
+    const tfrPathMatch = rawPath.match(/(?:^|\/)TFR\/([^/?#]+)\//i);
+    if (tfrPathMatch && tfrPathMatch[1]) {
+      let folder = tfrPathMatch[1];
+      if (folder.indexOf("%") !== -1) {
+        try { folder = decodeURIComponent(folder); } catch (e) { /* ignore */ }
+      }
+      const mappedFolder = TFR_STATION_ALIAS_MAP.get(folder.trim().toLowerCase());
+      if (mappedFolder) return mappedFolder;
+    }
+    const rawAlbum = String(track.album || "").trim();
+    if (rawAlbum) {
+      const mappedAlbum = TFR_STATION_ALIAS_MAP.get(rawAlbum.toLowerCase());
+      if (mappedAlbum) return mappedAlbum;
+    }
+    const rawGenre = String(track.genre || "").trim();
+    if (rawGenre.indexOf("TFR · ") === 0) {
+      const gSub = rawGenre.slice(6).replace(/\s*\([^)]+\)\s*$/, "").trim().toLowerCase();
+      for (let i = 0; i < TFR_STATIONS.length; i++) {
+        if (TFR_STATIONS[i].id.toLowerCase().indexOf(gSub) !== -1 || TFR_STATIONS[i].zh.toLowerCase().indexOf(gSub) !== -1) {
+          return TFR_STATIONS[i].id;
+        }
+      }
+    }
+    const rawTitle = String(track.title || "").trim();
+    if (rawTitle && TFR_CROSSOVER_TITLE_MAP[rawTitle]) return TFR_CROSSOVER_TITLE_MAP[rawTitle];
+    return "";
+  }
+
+  function tfrStationRank(stationId) {
+    return TFR_STATION_RANK.has(stationId) ? TFR_STATION_RANK.get(stationId) : 999;
+  }
+
   const AUDIO_EXTS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "webm"];
   const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp", "gif"];
   const COVER_NAMES = ["cover", "folder", "album", "albumart", "artwork", "front", "poster"];
@@ -206,9 +396,9 @@
       id: "国歌军乐 · 中国",
       category: "military",
       flag: "🇨🇳",
-      sub: "义勇军进行曲 · 歌唱祖国 · 保卫黄河 · 游击队歌",
+      sub: "义勇军进行曲 · 强军战歌 · 钢铁洪流进行曲 · 当那一天来临",
       seal: "#de2910",
-      desc: "巍巍华夏，赤旗飘扬。庄严雄壮的国家颂歌、波澜壮阔的黄河大合唱与嘹亮铿锵的军旅进行曲。",
+      desc: "巍巍华夏，赤旗飘扬。庄严雄壮的国家颂歌、当代解放军强军战歌、钢铁洪流阅兵进行曲与革命合唱经典。",
     },
     {
       id: "国歌军乐 · 美国",
@@ -305,6 +495,70 @@
       sub: "伊帕内玛女孩 · 三月之水 · 玫瑰人生 · Chan Chan",
       seal: "#d97706",
       desc: "里约海滩微醺波萨诺瓦、古巴传统颂乐与巴黎左岸香颂，慵懒温暖的午后咖啡馆。",
+    },
+    {
+      id: "TFR · 官方原声与超事件",
+      category: "tfr",
+      flag: "🎛️",
+      sub: "Ayden George · Deadrin · Karl Casey · Superevents",
+      seal: "#991b1b",
+      desc: "HOI4 模组《The Fire Rises》官方原声带与各大阵营超事件主题配乐。",
+    },
+    {
+      id: "TFR · 东方之星 (Eastern Star)",
+      category: "tfr",
+      flag: "🏮",
+      sub: "现代华语独立摇滚与东亚电台",
+      seal: "#b91c1c",
+      desc: "TFR Radio Eastern Star 精选华语独立摇滚、后摇与时代曲目。",
+    },
+    {
+      id: "TFR · 俄罗斯之春 (Vesna)",
+      category: "tfr",
+      flag: "📻",
+      sub: "t.A.T.u. · Lyube · Gazmanov · SHAMAN",
+      seal: "#be123c",
+      desc: "TFR Radio Vesna 俄语流行与现代爱国经典电台。",
+    },
+    {
+      id: "TFR · 十二月之子 (Deti Dekabrya)",
+      category: "tfr",
+      flag: "🎸",
+      sub: "Kino · DDT · Bi-2 · 俄语地下摇滚",
+      seal: "#7f1d1d",
+      desc: "TFR Radio Deti Dekabrya 俄语地下摇滚与后朋克精选。",
+    },
+    {
+      id: "TFR · 雄伟欧洲 (Majestic Europe)",
+      category: "tfr",
+      flag: "🇪🇺",
+      sub: "Die Toten Hosen · Rammstein · Nena · Damien Saez",
+      seal: "#1d4ed8",
+      desc: "TFR Radio Majestic Europe 欧陆风潮、德语新声与各国独立名曲。",
+    },
+    {
+      id: "TFR · 叛逆金属 (KISS)",
+      category: "tfr",
+      flag: "⚡",
+      sub: "Green Day · Ministry · A Perfect Circle · RATM",
+      seal: "#4c1d95",
+      desc: "TFR Radio KISS 重金属、硬核摇滚与工业战歌电台。",
+    },
+    {
+      id: "TFR · 都市浪潮 (Urban Currents)",
+      category: "tfr",
+      flag: "🌆",
+      sub: "MGMT · Justice · Yeah Yeah Yeahs · Tame Impala",
+      seal: "#0284c7",
+      desc: "TFR Radio Urban Currents 欧美独立电音与摩登流行。",
+    },
+    {
+      id: "TFR · 东瀛电台 (Moshi Moshi)",
+      category: "tfr",
+      flag: "⛩️",
+      sub: "The Birthday · RADWIMPS · TMGE",
+      seal: "#b45309",
+      desc: "TFR Radio Moshi Moshi Nippon 日系摇滚与 PDTO 主题曲目。",
     },
   ];
 
@@ -498,17 +752,12 @@
 
   // 同名/共享歌手曲目的文件名级风格映射(确保本地旧缓存与 GitHub API 兜底时 100% 精确归类)
   const FILENAME_GENRE_MAP = {
-    // 国歌军乐 · 中国 (10)
+    // 国歌军乐 · 中国 (经典保留 + R2 现代扩充)
     "中国人民解放军军乐团 - 义勇军进行曲 (中华人民共和国国歌).mp3": "国歌军乐 · 中国",
     "中央乐团合唱团 - 歌唱祖国.mp3": "国歌军乐 · 中国",
     "中央乐团合唱团 - 保卫黄河.mp3": "国歌军乐 · 中国",
     "中国人民解放军总政歌舞团 - 游击队歌.mp3": "国歌军乐 · 中国",
     "中央乐团合唱团 - 我们走在大路上.mp3": "国歌军乐 · 中国",
-    "百代唱片 (Pathé Records) - 义勇军进行曲 (1935年原版唱片).mp3": "国歌军乐 · 中国",
-    "中国人民解放军 - 东方红 (1963年录音).mp3": "国歌军乐 · 中国",
-    "八路军战士合唱团 - 八路军进行曲 (1939年原始录音).mp3": "国歌军乐 · 中国",
-    "中国人民解放军军乐团 - 义勇军进行曲 (1978-1982年版).mp3": "国歌军乐 · 中国",
-    "粤语合唱团 - 义勇军进行曲 (粤语版).mp3": "国歌军乐 · 中国",
 
     // 国歌军乐 · 美国 (10)
     "United States Military Ensemble - The Star-Spangled Banner.mp3": "国歌军乐 · 美国",
@@ -687,7 +936,7 @@
     }
     if (genre) {
       const rawG = String(genre);
-      if (GENRE_META.has(rawG) || rawG.startsWith("国歌军乐")) return rawG;
+      if (GENRE_META.has(rawG) || rawG.startsWith("国歌军乐") || rawG.startsWith("TFR")) return rawG;
       const gl = rawG.toLowerCase();
       if (/\b(indie|post-rock|post-punk|shoegaze|alternative|dream pop|synth)\b/.test(gl)) return "先锋浪潮 · 独立摇滚";
       if (/\b(soundtrack|film score|ost|cinema|score)\b/.test(gl)) return "光影留声 · 银幕经典";
@@ -1040,8 +1289,11 @@
     COLLECTION_FAVORITES,
     COLLECTION_RECENT,
     COLLECTION_ALBUM_PREFIX,
+    COLLECTION_TFR_PREFIX,
     LAUFEY_ALBUMS,
     LAUFEY_ALBUM_META,
+    TFR_STATIONS,
+    TFR_STATION_META,
     AUDIO_EXTS,
     IMAGE_EXTS,
     COVER_NAMES,
@@ -1055,6 +1307,8 @@
     isLaufeyTrack,
     canonicalLaufeyAlbum,
     laufeyAlbumRank,
+    inferTfrStation,
+    tfrStationRank,
     buildSearchKey,
     tokenizeQuery,
     matchesSearchTokens,

@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v55", () => {
+test("HTML/SW/CSS structural invariants & asset version v56", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v55", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=55",
-    "js/catalog-data.js?v=55",
-    "js/user-state.js?v=55",
-    "js/library-loader.js?v=55",
-    "js/audio-fx.js?v=55",
-    "js/lyrics.js?v=55",
-    "js/studio-ui.js?v=55",
-    "app.js?v=55",
+    "js/theme-init.js?v=56",
+    "js/catalog-data.js?v=56",
+    "js/user-state.js?v=56",
+    "js/library-loader.js?v=56",
+    "js/audio-fx.js?v=56",
+    "js/lyrics.js?v=56",
+    "js/studio-ui.js?v=56",
+    "app.js?v=56",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v55", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=55"'), "index.html missing style.css?v=55");
+  assert.ok(html.includes('href="style.css?v=56"'), "index.html missing style.css?v=56");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,9 +119,9 @@ test("HTML/SW/CSS structural invariants & asset version v55", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v55";'), "sw.js VERSION must match v55");
+  assert.ok(sw.includes('const VERSION = "v56";'), "sw.js VERSION must match v56");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=55'), "index.html must reference ?v=55 assets");
+  assert.ok(html.includes('app.js?v=56'), "index.html must reference ?v=56 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
@@ -395,7 +395,7 @@ test("user-state: favorites, recent deduplication/cap, resume & A-B loop", () =>
 
 test("music.json & lyrics.json integrity on disk", () => {
   const musicList = JSON.parse(fs.readFileSync(path.join(ROOT, "music.json"), "utf8"));
-  assert.ok(Array.isArray(musicList) && musicList.length >= 230, "music.json should contain at least 230 tracks");
+  assert.ok(Array.isArray(musicList) && musicList.length >= 226, "music.json should contain at least 226 tracks");
   let missingAudio = 0;
   let totalBytes = 0;
   const bySize = new Map();
@@ -1306,15 +1306,15 @@ test("v53 regression: resolveR2Track gainDb clamping & audio-fx ReplayGain level
 test("v54 regression: By-Album view works inside active genre & honors Laufey #viewToggle", () => {
   const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   assert.ok(
-    appJs.includes('const isAlbumSort = isAlbumFilter || (activeView === "album" && !isPersonalTabAll && !isAlbumFilter);'),
+    appJs.includes('const isAlbumSort = isZoneSubFiltered || (activeView === "album" && !isPersonalTabAll);'),
     "applyFilter must sort by album when view==='album' even with an active genre card selected"
   );
   assert.ok(
-    appJs.includes('const isAlbumGrouped = activeView === "album" && !isAlbumFiltered && !isPersonalView;'),
+    appJs.includes('const isAlbumGrouped = activeView === "album" && !isZoneFiltered && !isPersonalView;'),
     "renderPlaylist must render album headers when view==='album' inside an active genre"
   );
   assert.ok(
-    appJs.includes('if (shelfCategory === "laufey" && laufeyTrackCount === 0)'),
+    appJs.includes('shelfCategory === "laufey" && laufeyTrackCount === 0'),
     "collectGenreItems must recover from empty laufey shelfCategory instead of showing a dead empty list"
   );
   assert.ok(
@@ -1773,4 +1773,88 @@ test("v55 regression: app.js queue nav, filtered deep-link queue insertion, relo
     appJs.includes('else if (!parseTrackShareHash(window.location.hash))'),
     "initialDeepLinkHandled must wait for fresh revalidation if #track= hash target is missing from stale cache"
   );
+});
+
+test("v56 feature: TFR Zone taxonomy, inferTfrStation, plain bilingual lyrics & fallback invariants", async () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  loadScriptIntoSandbox(sandbox, "js/lyrics.js");
+  const cat = sandbox.__MusicBox.catalog;
+
+  assert.ok(Array.isArray(cat.TFR_STATIONS) && cat.TFR_STATIONS.length >= 10, "Should define 10 curated TFR station cards");
+  assert.equal(
+    cat.inferTfrStation({ path: "TFR/Radio Vesna/Lyube - Soldier.mp3", album: "Vesna" }),
+    'Radio "Vesna"'
+  );
+  assert.equal(
+    cat.inferTfrStation({ path: "TFR/PLA Modern Anthems & EADI/强军战歌.mp3", genre: "国歌军乐 · 中国" }),
+    "人民解放军现代军歌 · EADI"
+  );
+  assert.equal(
+    cat.inferTfrStation({ title: "Call to Muster and Battle Cry of Freedom", album: "Lincoln" }),
+    "TFR USA · 联邦与内战电台"
+  );
+  assert.equal(
+    cat.inferGenre("Artist", "TFR · 官方原声与超事件", "TFR/TFR Official OST & Superevents/The Fire Rises.mp3"),
+    "TFR · 官方原声与超事件"
+  );
+
+  // Verify untimed plain lyrics bundle preserves bilingual Chinese translation & exports cleanly
+  sandbox.fetch = async (url) => {
+    if (String(url) === "lyrics.json") {
+      return {
+        ok: true,
+        json: async () => ({
+          "TFR/Radio Deti Dekabrya/Underground.mp3": {
+            type: "plain",
+            lrc: "Мы ждём перемен\nТёмная ночь",
+            tlyric: "我们在等待变革\n黑暗之夜",
+          },
+        }),
+      };
+    }
+    return { ok: false, status: 404 };
+  };
+  const makeEl = () => ({
+    hidden: false, disabled: false, textContent: "", value: "", title: "", dataset: {}, style: {}, children: [],
+    offsetTop: 0, offsetHeight: 20, scrollTop: 0, clientHeight: 200, scrollHeight: 200,
+    scrollTo() { return Promise.resolve(); },
+    classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute() {}, removeAttribute() {}, addEventListener() {},
+    appendChild(c) { this.children.push(c); return c; },
+    replaceChildren(...children) { this.children = children; },
+    append(...children) { this.children = (this.children || []).concat(children); },
+  });
+  sandbox.document = {
+    body: { classList: { toggle() {} } },
+    createElement: () => makeEl(),
+    createDocumentFragment: () => makeEl(),
+    getElementById: () => makeEl(),
+  };
+  sandbox.requestAnimationFrame = () => 0;
+  const els = new Proxy({}, { get(t, k) { return (t[k] ||= makeEl()); } });
+  const trackObj = {
+    title: "Underground",
+    artist: "Band",
+    path: "TFR/Radio Deti Dekabrya/Underground.mp3",
+    url: "TFR/Radio Deti Dekabrya/Underground.mp3",
+  };
+  const ctrl = sandbox.__MusicBox.createLyricsController({
+    audio: { currentTime: 0, paused: true, duration: 120 },
+    els,
+    getCurrentTrack: () => trackObj,
+    defaultTrackSub: () => "sub",
+    safePlay: () => {},
+    toast: () => {},
+  });
+  await ctrl.loadForTrack(trackObj);
+  const collectText = (n) => (!n ? "" : [n.textContent || "", ...(n.children || []).map(collectText)].join("\n"));
+  const rendered = collectText(els.lyricsList);
+  assert.ok(rendered.includes("Мы ждём перемен") && rendered.includes("我们在等待变革"), "Plain lyrics must render bilingual translations");
+  assert.equal(els.lyricsTransBtn.hidden, false, "Bilingual plain lyrics must keep translation toggle visible");
+
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  assert.ok(html.includes('id="shelfTabTfr"') && html.includes('data-category="tfr"'), "index.html must include TFR shelf tab");
+  assert.ok(appJs.includes("COLLECTION_TFR_PREFIX") && appJs.includes('shelfCategory === "tfr" && tfrTrackCount === 0'), "app.js must implement TFR Zone & empty-track auto-fallback");
 });

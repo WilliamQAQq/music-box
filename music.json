@@ -1580,22 +1580,6 @@
     "dir": "music"
   },
   {
-    "title": "东方红 (1963年录音)",
-    "artist": "中国人民解放军",
-    "album": "国歌军乐特辑",
-    "genre": "国歌军乐 · 中国",
-    "url": "music/中国人民解放军 - 东方红 (1963年录音).mp3",
-    "dir": "music"
-  },
-  {
-    "title": "义勇军进行曲 (1978-1982年版)",
-    "artist": "中国人民解放军军乐团",
-    "album": "国歌军乐特辑",
-    "genre": "国歌军乐 · 中国",
-    "url": "music/中国人民解放军军乐团 - 义勇军进行曲 (1978-1982年版).mp3",
-    "dir": "music"
-  },
-  {
     "title": "义勇军进行曲 (中华人民共和国国歌)",
     "artist": "中国人民解放军军乐团",
     "album": "国歌军乐精选 · 华夏赤旗",
@@ -1642,14 +1626,6 @@
     "album": "你看到的我",
     "genre": "街巷叙事 · 民谣流行",
     "url": "music/你看到的我_spotdown.org.mp3",
-    "dir": "music"
-  },
-  {
-    "title": "八路军进行曲 (1939年原始录音)",
-    "artist": "八路军战士合唱团",
-    "album": "国歌军乐特辑",
-    "genre": "国歌军乐 · 中国",
-    "url": "music/八路军战士合唱团 - 八路军进行曲 (1939年原始录音).mp3",
     "dir": "music"
   },
   {
@@ -1842,22 +1818,6 @@
     "album": "Unknown Album",
     "genre": "先锋浪潮 · 独立摇滚",
     "url": "music/東莞（Dong Guan）_spotdown.org.mp3",
-    "dir": "music"
-  },
-  {
-    "title": "义勇军进行曲 (1935年原版唱片)",
-    "artist": "百代唱片 (Pathé Records)",
-    "album": "国歌军乐特辑",
-    "genre": "国歌军乐 · 中国",
-    "url": "music/百代唱片 (Pathé Records) - 义勇军进行曲 (1935年原版唱片).mp3",
-    "dir": "music"
-  },
-  {
-    "title": "义勇军进行曲 (粤语版)",
-    "artist": "粤语合唱团",
-    "album": "国歌军乐特辑",
-    "genre": "国歌军乐 · 中国",
-    "url": "music/粤语合唱团 - 义勇军进行曲 (粤语版).mp3",
     "dir": "music"
   },
   {
