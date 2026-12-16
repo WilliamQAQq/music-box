@@ -50,7 +50,7 @@
 
 1. 前端 `app.js` 启动后 `fetch("music.json")`(同源相对路径,`cache: no-store`)得到曲目列表并渲染。
    老访客有 localStorage 缓存时先秒开缓存,同时后台拉最新 `music.json`,有变化自动刷新列表(加歌后刷新页面即见)。
-2. 顶部展示二十一大「风格歌单与国歌军乐」唱片集卡片(含「全部专区 / ♥ 我的雅集 / 🎷 沙龙流派 / 🎺 国歌军乐 / 🎻 Laufey 专区」切换,可一键整张播放或筛选进入歌单),列表支持「按风格 / 按作者 / 按专辑 / 全部」四种视图切换(默认"按风格")。
+- 顶部展示「风格歌单、国歌军乐、TFR 专区、Laufey 专区与冬日圣诞专区」唱片集卡片(含「全部专区 / ♥ 我的雅集 / 🎷 沙龙流派 / 🎺 国歌军乐 / 🔥 TFR 专区 / 🎻 Laufey 专区 / 🎄 圣诞专区」切换,可一键整张播放或筛选进入歌单),列表支持「按风格 / 按作者 / 按专辑 / 全部」四种视图切换(默认"按风格")。
 3. 点击播放时,`<audio>` 的 src 直接用 music.json 里的相对 URL(浏览器自动按页面域名解析)。
 4. 若 `music.json` 缺失或为空,前端自动回退到 GitHub API(`git/trees`)列文件(有 60 次/小时/IP 限流,仅作兜底)。
 
@@ -81,7 +81,7 @@ npx.cmd wrangler secret put CF_ACCOUNT_ID --config cloudflare-r2/wrangler.toml  
 ```
 
 ### 改前端代码
-改完 `index.html / style.css / app.js / js/*.js` 后,**必须同步递增 `index.html`、`sw.js`、`tests/verify.mjs` 与本文件里的缓存版本号(当前为 `?v=56` / `VERSION = "v56"`)**,否则浏览器或 Service Worker 会继续命中旧缓存。
+改完 `index.html / style.css / app.js / js/*.js` 后,**必须同步递增 `index.html`、`sw.js`、`tests/verify.mjs` 与本文件里的缓存版本号(当前为 `?v=57` / `VERSION = "v57"`)**,否则浏览器或 Service Worker 会继续命中旧缓存。
 推送前必须先跑完下方全部 3 套测试(`worker.test.mjs`、`verify.mjs`、`e2e_smoke.mjs`),并执行 `git pull --rebase` 再 `git push`(避免与 Actions 机器人提交冲突)。
 
 ### 运行本地测试与静态检查
@@ -125,7 +125,7 @@ python .github/gen_music_json.py   # 需要 mutagen: pip install mutagen
 - 生成脚本用 `mutagen.File(..., easy=True)`,mp3/m4a/flac/ogg 都能读歌手与风格标签。
 - 模拟黑胶/合成器/无线电台/环境声景/均衡 DSP: Web Audio API 延迟创建上下文与节点,关闭后 140ms 自动断开节点与停振 LFO,零空转开销;无线电台模式支持六大调频波段(短波 SW / 长波 LW / 调频 FM / 甚高频 VHF / 航空 AIR / 航海 SEA)与六种电波干扰噪声模式(天电静电 / 邻频哨叫 / 障碍遮挡 / 磁暴雷雨 / 塔台底噪 / 纯净无噪);环境背景音支持五大声景(雨天 / 雷暴 / 野外声 / 城市声 / 壁炉声);并通过 `masterGain`、ReplayGain `gainDb` 自动响度均衡与软削峰限制器(`masterLimiter`)实现前级响度增益、150% 音量扩展、Crossfade 与睡眠定时 10 秒柔顺渐弱。
 - 个人雅集支持跨标签页同步与 JSON 导出/导入备份恢复(`exportProfileData`/`importProfileData`)。
-- localStorage 键:`gh-theme-mode-v1`、`gh-music-box-settings-v2`、`gh-music-box-cache-v2`、`gh-shuffle`、`gh-repeat`、`gh-view-v2`、`gh-volume`、`gh-lyrics-open`、`gh-lyrics-trans`、`gh-lyrics-live-v1`、`gh-vinyl-fx`、`gh-synth-fx`、`gh-radio-fx`、`gh-radio-tuning-v1`、`gh-ambient-v1`、`gh-favorites-v1`、`gh-recent-v1`、`gh-resume-v1`、`gh-eq-v1`、`gh-fx-mix-v1`、`gh-speed-v1`、`gh-crossfade-v1`、`gh-spectrum-v1`、`gh-loudness-norm-v1`。
+- localStorage 键:`gh-theme-mode-v1`、`gh-music-box-settings-v2`、`gh-music-box-cache-v2`、`gh-shuffle`、`gh-repeat`、`gh-view-v2`、`gh-volume`、`gh-lyrics-open`、`gh-lyrics-trans`、`gh-lyrics-live-v1`、`gh-vinyl-fx`、`gh-synth-fx`、`gh-radio-fx`、`gh-radio-tuning-v1`、`gh-ambient-v1`、`gh-favorites-v1`、`gh-recent-v1`、`gh-resume-v1`、`gh-eq-v1`、`gh-fx-mix-v1`、`gh-speed-v1`、`gh-crossfade-v1`、`gh-spectrum-v1`、`gh-loudness-norm-v1`、`gh-festive-fx-v1`。
 
 ## 交接对象
 

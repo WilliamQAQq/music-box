@@ -712,7 +712,7 @@ def fetch_online_lyrics(artist, title, album, target_dur):
 def resolve_genre(fname, artist, raw_genre):
     if fname in MANUAL_GENRE:
         return MANUAL_GENRE[fname]
-    if raw_genre and (raw_genre.startswith("国歌军乐") or raw_genre.startswith("TFR")):
+    if raw_genre and (raw_genre.startswith("国歌军乐") or raw_genre.startswith("TFR") or raw_genre.startswith("冬日圣诞")):
         return raw_genre
     if artist:
         mapped = ARTIST_GENRE.get(artist.strip().lower())

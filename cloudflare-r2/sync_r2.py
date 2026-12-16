@@ -57,6 +57,12 @@ KNOWN_CURATED_GENRES = set(gen_music.ARTIST_GENRE.values()) | set(gen_music.MANU
     "TFR · 叛逆金属 (KISS)",
     "TFR · 都市浪潮 (Urban Currents)",
     "TFR · 东瀛电台 (Moshi Moshi)",
+    "冬日圣诞 · 节日特辑",
+}
+CHRISTMAS_FOLDER_GENRE_MAP = {
+    "01 - Fireside Vintage Jazz": "冬日圣诞 · 节日特辑",
+    "02 - Modern Holiday Pop": "冬日圣诞 · 节日特辑",
+    "03 - Winter Symphony & Screen": "冬日圣诞 · 节日特辑",
 }
 TFR_FOLDER_GENRE_MAP = {
     "TFR Official OST & Superevents": "TFR · 官方原声与超事件",
@@ -249,6 +255,9 @@ def scan_library(root_dir, no_online=False, prev_meta=None, force_rehash=False, 
                         if parts[0] == "TFR" and len(parts) >= 2:
                             if genre == "其他典藏":
                                 genre = TFR_FOLDER_GENRE_MAP.get(parts[1], "其他典藏")
+                        elif parts[0] == "Christmas" and len(parts) >= 2:
+                            if genre == "其他典藏":
+                                genre = CHRISTMAS_FOLDER_GENRE_MAP.get(parts[1], "冬日圣诞 · 节日特辑")
                         elif genre == "其他典藏" and parts[0] in KNOWN_CURATED_GENRES:
                             genre = parts[0]
                     digest = sha256_file(full_path)

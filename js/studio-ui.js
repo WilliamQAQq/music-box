@@ -31,6 +31,7 @@
     const onBeforeOpen = options.onBeforeOpen;
     const onCrossfadeChange = options.onCrossfadeChange;
     const onClearAudioCache = options.onClearAudioCache;
+    const onAmbientChange = options.onAmbientChange;
 
     const hasNativePopover = Object.prototype.hasOwnProperty.call(HTMLElement.prototype, "popover");
     let studioOpen = false;
@@ -185,7 +186,18 @@
       if (els.ambientStatusMeta) {
         els.ambientStatusMeta.textContent = amb.shortLabel;
       }
+      if (typeof onAmbientChange === "function") {
+        onAmbientChange(amb);
+      }
       syncStudioBadge();
+    }
+
+    function toggleFireplaceAmbient() {
+      if (typeof audioFx.getAmbientState !== "function" || typeof audioFx.setAmbientMode !== "function") return;
+      const cur = audioFx.getAmbientState();
+      const nextMode = cur && cur.mode === "fireplace" ? "off" : "fireplace";
+      audioFx.setAmbientMode(nextMode, true);
+      syncAmbientUI();
     }
 
     const THEME_TOAST_TEXT = {
@@ -903,6 +915,7 @@
       syncStudioBadge,
       applyThemeMode,
       toggleEyeCareTheme,
+      toggleFireplaceAmbient,
     };
   }
 

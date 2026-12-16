@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v56", () => {
+test("HTML/SW/CSS structural invariants & asset version v57", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v56", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=56",
-    "js/catalog-data.js?v=56",
-    "js/user-state.js?v=56",
-    "js/library-loader.js?v=56",
-    "js/audio-fx.js?v=56",
-    "js/lyrics.js?v=56",
-    "js/studio-ui.js?v=56",
-    "app.js?v=56",
+    "js/theme-init.js?v=57",
+    "js/catalog-data.js?v=57",
+    "js/user-state.js?v=57",
+    "js/library-loader.js?v=57",
+    "js/audio-fx.js?v=57",
+    "js/lyrics.js?v=57",
+    "js/studio-ui.js?v=57",
+    "app.js?v=57",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,7 @@ test("HTML/SW/CSS structural invariants & asset version v56", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=56"'), "index.html missing style.css?v=56");
+  assert.ok(html.includes('href="style.css?v=57"'), "index.html missing style.css?v=57");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,9 +119,9 @@ test("HTML/SW/CSS structural invariants & asset version v56", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v56";'), "sw.js VERSION must match v56");
+  assert.ok(sw.includes('const VERSION = "v57";'), "sw.js VERSION must match v57");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=56'), "index.html must reference ?v=56 assets");
+  assert.ok(html.includes('app.js?v=57'), "index.html must reference ?v=57 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
@@ -1857,4 +1857,53 @@ test("v56 feature: TFR Zone taxonomy, inferTfrStation, plain bilingual lyrics & 
   const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   assert.ok(html.includes('id="shelfTabTfr"') && html.includes('data-category="tfr"'), "index.html must include TFR shelf tab");
   assert.ok(appJs.includes("COLLECTION_TFR_PREFIX") && appJs.includes('shelfCategory === "tfr" && tfrTrackCount === 0'), "app.js must implement TFR Zone & empty-track auto-fallback");
+});
+
+test("v57 feature: Christmas Zone taxonomy, inferChristmasAlbum, Laufey crossover, snowfall FX & fallback invariants", () => {
+  const { sandbox } = createBrowserSandbox();
+  loadScriptIntoSandbox(sandbox, "js/catalog-data.js");
+  const cat = sandbox.__MusicBox.catalog;
+
+  assert.ok(Array.isArray(cat.CHRISTMAS_ALBUMS) && cat.CHRISTMAS_ALBUMS.length === 3, "Should define 3 curated Christmas collection cards");
+  assert.equal(
+    cat.inferChristmasAlbum({ path: "Christmas/01 - Fireside Vintage Jazz/01 - Bing Crosby - White Christmas (1947 Master).mp3" }),
+    "炉火经典 · 黄金爵士圣诞"
+  );
+  assert.equal(
+    cat.inferChristmasAlbum({ path: "Christmas/02 - Modern Holiday Pop/01 - Wham! - Last Christmas.mp3" }),
+    "现代流行 · 霓虹冬夜与欢庆"
+  );
+  assert.equal(
+    cat.inferChristmasAlbum({ path: "Christmas/03 - Winter Symphony & Screen/02 - Berliner Philharmoniker (Tchaikovsky) - Dance of the Sugar Plum Fairy.mp3" }),
+    "冬日古典管弦与银幕暖曲"
+  );
+  assert.equal(
+    cat.inferChristmasAlbum({ artist: "Laufey", album: "A Very Laufey Holiday", title: "Winter Wonderland", path: "Laufey/04 - A Very Laufey Holiday/03 - Winter Wonderland.mp3" }),
+    "冬日古典管弦与银幕暖曲",
+    "Existing R2 Laufey Holiday album must cross-link into Christmas Card 3 with zero duplication"
+  );
+  assert.equal(
+    cat.inferChristmasAlbum({ artist: "Ryuichi Sakamoto", title: "Merry Christmas Mr. Lawrence (圣诞快乐，劳伦斯先生)" }),
+    "冬日古典管弦与银幕暖曲",
+    "Existing local Merry Christmas Mr. Lawrence must cross-link into Christmas Card 3"
+  );
+  assert.equal(
+    cat.inferChristmasAlbum({ artist: "Billie Holiday", album: "Solitude", title: "Blue Moon", path: "music/Billie Holiday - Blue Moon.mp3" }),
+    "",
+    "Non-holiday track must not be misclassified into Christmas Zone"
+  );
+  assert.equal(
+    cat.inferGenre("Mariah Carey", "冬日圣诞 · 节日特辑", "Christmas/02 - Modern Holiday Pop/02 - Mariah Carey - All I Want for Christmas Is You.mp3"),
+    "冬日圣诞 · 节日特辑"
+  );
+  assert.equal(cat.genreCategory("冬日圣诞 · 节日特辑"), "salon");
+
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
+  const appJs = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  assert.ok(html.includes('id="shelfTabChristmas"') && html.includes('data-category="christmas"'), "index.html must include Christmas shelf tab");
+  assert.ok(html.includes('id="festiveSnowLayer"') && html.includes('id="christmasAtmosphereBar"'), "index.html must include festive snow & atmosphere bar");
+  assert.ok(html.includes('id="festiveSnowToggleBtn"') && html.includes('id="christmasFireplaceBtn"'), "index.html must include snowfall and fireplace quick toggles");
+  assert.ok(css.includes("@media (prefers-reduced-motion: reduce)") && css.includes(".festive-snow-layer"), "style.css must respect prefers-reduced-motion for snowfall");
+  assert.ok(appJs.includes("COLLECTION_CHRISTMAS_PREFIX") && appJs.includes('shelfCategory === "christmas" && christmasTrackCount === 0'), "app.js must implement Christmas Zone & empty-track auto-fallback");
 });

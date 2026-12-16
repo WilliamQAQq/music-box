@@ -28,12 +28,14 @@
     SPECTRUM: "gh-spectrum-v1",
     LOUDNESS: "gh-loudness-norm-v1",
     THEME: "gh-theme-mode-v1",
+    FESTIVE_FX: "gh-festive-fx-v1",
   };
 
   const COLLECTION_FAVORITES = "__favorites__";
   const COLLECTION_RECENT = "__recent__";
   const COLLECTION_ALBUM_PREFIX = "__album__:";
   const COLLECTION_TFR_PREFIX = "__tfr__:";
+  const COLLECTION_CHRISTMAS_PREFIX = "__xmas__:";
 
   const LAUFEY_ALBUMS = [
     {
@@ -327,6 +329,101 @@
     return TFR_STATION_RANK.has(stationId) ? TFR_STATION_RANK.get(stationId) : 999;
   }
 
+  const CHRISTMAS_ALBUMS = [
+    {
+      id: "炉火经典 · 黄金爵士圣诞",
+      flag: "🕯️",
+      year: "1942–1965",
+      zh: "黑胶年代圣诞爵士与炉火金曲",
+      seal: "#9c2b2b",
+      desc: "Bing Crosby、Nat King Cole、Dean Martin、Frank Sinatra、Brenda Lee 等黄金岁月原唱黑胶立体声圣诞经典。",
+      aliases: [
+        "01 - fireside vintage jazz",
+        "fireside vintage jazz",
+        "fireside classics · vintage jazz & crooners",
+        "炉火经典 · 黄金爵士圣诞",
+      ],
+    },
+    {
+      id: "现代流行 · 霓虹冬夜与欢庆",
+      flag: "🔔",
+      year: "1971–2019",
+      zh: "现代圣诞流行经典与冬日暖曲",
+      seal: "#166534",
+      desc: "Wham!《Last Christmas》、Mariah Carey、Michael Bublé、Kelly Clarkson、Coldplay 等高传唱度现代英文圣诞金曲。",
+      aliases: [
+        "02 - modern holiday pop",
+        "modern holiday pop",
+        "modern holiday · pop & winter classics",
+        "现代流行 · 霓虹冬夜与欢庆",
+      ],
+    },
+    {
+      id: "冬日古典管弦与银幕暖曲",
+      flag: "🎻",
+      year: "1892–2025",
+      zh: "胡桃夹子交响 · 圣咏合唱 · 圣诞特辑双链",
+      seal: "#7c2d3e",
+      desc: "柴可夫斯基《胡桃夹子》、国王学院圣诗《平安夜》、《小鬼当家》原声，并零重复双链《A Very Laufey Holiday》及站内银幕名曲。",
+      aliases: [
+        "03 - winter symphony & screen",
+        "winter symphony & screen",
+        "winter symphony, carols & screen classics",
+        "冬日古典管弦与银幕暖曲",
+      ],
+    },
+  ];
+
+  const CHRISTMAS_ALBUM_META = new Map(CHRISTMAS_ALBUMS.map((a) => [a.id, a]));
+  const CHRISTMAS_ALBUM_RANK = new Map(CHRISTMAS_ALBUMS.map((a, idx) => [a.id, idx]));
+  const CHRISTMAS_ALBUM_ALIAS_MAP = new Map();
+  CHRISTMAS_ALBUMS.forEach((a) => {
+    CHRISTMAS_ALBUM_ALIAS_MAP.set(a.id.toLowerCase(), a.id);
+    if (Array.isArray(a.aliases)) {
+      a.aliases.forEach((al) => CHRISTMAS_ALBUM_ALIAS_MAP.set(String(al).toLowerCase(), a.id));
+    }
+  });
+
+  const CHRISTMAS_CROSSOVER_TITLE_MAP = {
+    "Merry Christmas Mr. Lawrence (圣诞快乐，劳伦斯先生)": "冬日古典管弦与银幕暖曲",
+  };
+
+  /**
+   * 识别曲目所属「圣诞专区」主题唱片卡，支持目录路径识别与既有站内圣诞专辑零重复双链。
+   */
+  function inferChristmasAlbum(track) {
+    if (!track || typeof track !== "object") return "";
+    if (track.christmasAlbum && CHRISTMAS_ALBUM_META.has(track.christmasAlbum)) {
+      return track.christmasAlbum;
+    }
+    const rawPath = String(track.path || track.url || "").replace(/\\/g, "/");
+    const xmasMatch = rawPath.match(/(?:^|\/)Christmas\/([^/?#]+)\//i);
+    if (xmasMatch && xmasMatch[1]) {
+      let folder = xmasMatch[1];
+      if (folder.indexOf("%") !== -1) {
+        try { folder = decodeURIComponent(folder); } catch (e) { /* ignore */ }
+      }
+      const mapped = CHRISTMAS_ALBUM_ALIAS_MAP.get(folder.trim().toLowerCase());
+      if (mapped) return mapped;
+    }
+    if (isLaufeyTrack(track) && canonicalLaufeyAlbum(track) === "A Very Laufey Holiday") {
+      return "冬日古典管弦与银幕暖曲";
+    }
+    const rawAlbum = String(track.album || "").trim().toLowerCase();
+    if (rawAlbum && CHRISTMAS_ALBUM_ALIAS_MAP.has(rawAlbum)) {
+      return CHRISTMAS_ALBUM_ALIAS_MAP.get(rawAlbum);
+    }
+    const rawTitle = String(track.title || "").trim();
+    if (rawTitle && CHRISTMAS_CROSSOVER_TITLE_MAP[rawTitle]) {
+      return CHRISTMAS_CROSSOVER_TITLE_MAP[rawTitle];
+    }
+    return "";
+  }
+
+  function christmasAlbumRank(albumId) {
+    return CHRISTMAS_ALBUM_RANK.has(albumId) ? CHRISTMAS_ALBUM_RANK.get(albumId) : 999;
+  }
+
   const AUDIO_EXTS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "webm"];
   const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp", "gif"];
   const COVER_NAMES = ["cover", "folder", "album", "albumart", "artwork", "front", "poster"];
@@ -495,6 +592,14 @@
       sub: "伊帕内玛女孩 · 三月之水 · 玫瑰人生 · Chan Chan",
       seal: "#d97706",
       desc: "里约海滩微醺波萨诺瓦、古巴传统颂乐与巴黎左岸香颂，慵懒温暖的午后咖啡馆。",
+    },
+    {
+      id: "冬日圣诞 · 节日特辑",
+      category: "salon",
+      flag: "🎄",
+      sub: "Bing Crosby · Nat King Cole · Mariah Carey · Wham! · 胡桃夹子",
+      seal: "#9c2b2b",
+      desc: "精选纯粹欧美黄金爵士圣诞、现代冬日流行金曲与《胡桃夹子》西方古典管弦名段。",
     },
     {
       id: "TFR · 官方原声与超事件",
@@ -919,12 +1024,14 @@
   const GENRE_META = new Map(GENRE_PRESETS.map((g) => [g.id, g]));
 
   function inferGenre(artist, genre, pathOrUrl) {
+    let rawCleanPath = "";
     if (pathOrUrl) {
       const raw = String(pathOrUrl);
       const qIdx = raw.indexOf("?");
       const hIdx = raw.indexOf("#");
       const endIdx = qIdx === -1 ? hIdx : (hIdx === -1 ? qIdx : Math.min(qIdx, hIdx));
       const cleanPath = endIdx === -1 ? raw : raw.slice(0, endIdx);
+      rawCleanPath = cleanPath;
       const fname = cleanPath.slice(cleanPath.lastIndexOf("/") + 1);
       if (FILENAME_GENRE_MAP[fname]) return FILENAME_GENRE_MAP[fname];
       if (fname.indexOf("%") !== -1) {
@@ -936,8 +1043,10 @@
     }
     if (genre) {
       const rawG = String(genre);
-      if (GENRE_META.has(rawG) || rawG.startsWith("国歌军乐") || rawG.startsWith("TFR")) return rawG;
+      if (GENRE_META.has(rawG) || rawG.startsWith("国歌军乐") || rawG.startsWith("TFR") || rawG.startsWith("冬日圣诞")) return rawG;
+      if (rawCleanPath && /(?:^|\/)Christmas\//i.test(rawCleanPath)) return "冬日圣诞 · 节日特辑";
       const gl = rawG.toLowerCase();
+      if (/\b(christmas|holiday|carol|winterholiday)\b/.test(gl)) return "冬日圣诞 · 节日特辑";
       if (/\b(indie|post-rock|post-punk|shoegaze|alternative|dream pop|synth)\b/.test(gl)) return "先锋浪潮 · 独立摇滚";
       if (/\b(soundtrack|film score|ost|cinema|score)\b/.test(gl)) return "光影留声 · 银幕经典";
       if (/\b(city pop|synthwave|vaporwave|retrowave)\b/.test(gl)) return "霓虹夜航 · 都市律动";
@@ -950,6 +1059,7 @@
       if (/\b(folk|pop|ballad|acoustic|singer)\b/.test(gl)) return "街巷叙事 · 民谣流行";
       return rawG;
     }
+    if (rawCleanPath && /(?:^|\/)Christmas\//i.test(rawCleanPath)) return "冬日圣诞 · 节日特辑";
     if (!artist) return "";
     return ARTIST_GENRE_MAP[String(artist).trim().toLowerCase()] || "";
   }
@@ -1290,10 +1400,13 @@
     COLLECTION_RECENT,
     COLLECTION_ALBUM_PREFIX,
     COLLECTION_TFR_PREFIX,
+    COLLECTION_CHRISTMAS_PREFIX,
     LAUFEY_ALBUMS,
     LAUFEY_ALBUM_META,
     TFR_STATIONS,
     TFR_STATION_META,
+    CHRISTMAS_ALBUMS,
+    CHRISTMAS_ALBUM_META,
     AUDIO_EXTS,
     IMAGE_EXTS,
     COVER_NAMES,
@@ -1309,6 +1422,8 @@
     laufeyAlbumRank,
     inferTfrStation,
     tfrStationRank,
+    inferChristmasAlbum,
+    christmasAlbumRank,
     buildSearchKey,
     tokenizeQuery,
     matchesSearchTokens,

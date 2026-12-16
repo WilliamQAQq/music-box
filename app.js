@@ -9,10 +9,13 @@
     COLLECTION_RECENT,
     COLLECTION_ALBUM_PREFIX,
     COLLECTION_TFR_PREFIX,
+    COLLECTION_CHRISTMAS_PREFIX,
     LAUFEY_ALBUMS,
     LAUFEY_ALBUM_META,
     TFR_STATIONS,
     TFR_STATION_META,
+    CHRISTMAS_ALBUMS,
+    CHRISTMAS_ALBUM_META,
     MAX_ERROR_STREAK,
     GENRE_PRESETS,
     GENRE_META,
@@ -24,6 +27,8 @@
     laufeyAlbumRank,
     inferTfrStation,
     tfrStationRank,
+    inferChristmasAlbum,
+    christmasAlbumRank,
     buildSearchKey,
     tokenizeQuery,
     matchesSearchTokens,
@@ -63,6 +68,12 @@
     closeShortcutsBtn: $("closeShortcutsBtn"),
     reloadBtn: $("reloadBtn"),
     settingsBtn: $("settingsBtn"),
+    festiveSnowLayer: $("festiveSnowLayer"),
+    parlorOrnament: $("parlorOrnament"),
+    parlorOrnamentText: $("parlorOrnamentText"),
+    christmasAtmosphereBar: $("christmasAtmosphereBar"),
+    festiveSnowToggleBtn: $("festiveSnowToggleBtn"),
+    christmasFireplaceBtn: $("christmasFireplaceBtn"),
     genreShelfTabs: $("genreShelfTabs"),
     genreShelf: $("genreShelf"),
     genreStage: $("genreStage"),
@@ -231,6 +242,9 @@
   let view = storageGet(KEYS.VIEW, "genre");
   let laufeyZoneView = "album";
   let tfrZoneView = "album";
+  let christmasZoneView = "album";
+  let festiveSnowPref = storageGet(KEYS.FESTIVE_FX, "1") !== "0";
+  let snowFlakesBuilt = false;
   let activeGenre = "all";
   let shelfCategory = "all";
   let shelfTabsApi = null;
@@ -243,9 +257,14 @@
     return typeof g === "string" && g.indexOf(COLLECTION_TFR_PREFIX) === 0;
   }
 
+  function isChristmasFilterId(g) {
+    return typeof g === "string" && g.indexOf(COLLECTION_CHRISTMAS_PREFIX) === 0;
+  }
+
   function getEffectiveView() {
     if (shelfCategory === "laufey") return laufeyZoneView;
     if (shelfCategory === "tfr") return tfrZoneView;
+    if (shelfCategory === "christmas") return christmasZoneView;
     return view;
   }
 
@@ -358,6 +377,7 @@
     toast,
     onBeforeOpen: () => closeQueueDrawer(false),
     onClearAudioCache: () => swCachedUrls.clear(),
+    onAmbientChange: () => syncChristmasAtmosphere(),
     onCrossfadeChange: (sec) => {
       if (sec <= 0) {
         const hadFade = inTailFade || pendingFadeInMs > 0;
@@ -447,6 +467,7 @@
       next._genreRank = genreRank(genre || "其他典藏");
       next._laufeyAlbum = isLaufeyTrack(next) ? canonicalLaufeyAlbum(next) : "";
       next._tfrStation = inferTfrStation(next);
+      next._christmasAlbum = inferChristmasAlbum(next);
       next._trackNo = Number(next.trackNo) || 0;
       return next;
     });
@@ -470,13 +491,16 @@
     const isPersonalGenre = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT;
     const isAlbumGenre = isLaufeyFilterId(activeGenre);
     const isTfrGenre = isTfrFilterId(activeGenre);
+    const isChristmasGenre = isChristmasFilterId(activeGenre);
     const targetAlbumId = isAlbumGenre ? activeGenre.slice(COLLECTION_ALBUM_PREFIX.length) : "";
     const targetTfrId = isTfrGenre ? activeGenre.slice(COLLECTION_TFR_PREFIX.length) : "";
+    const targetChristmasId = isChristmasGenre ? activeGenre.slice(COLLECTION_CHRISTMAS_PREFIX.length) : "";
     if (
       activeGenre !== "all" &&
       !isPersonalGenre &&
       !(isAlbumGenre && tracks.some((t) => t._laufeyAlbum === targetAlbumId)) &&
       !(isTfrGenre && tracks.some((t) => t._tfrStation === targetTfrId)) &&
+      !(isChristmasGenre && tracks.some((t) => t._christmasAlbum === targetChristmasId)) &&
       !tracks.some((t) => (t.genre || "其他典藏") === activeGenre)
     ) {
       activeGenre = "all";
@@ -519,7 +543,67 @@
     return { favCnt, recCnt };
   }
 
-  function updateShelfTabCounts(counts, laufeyAlbumCount, tfrStationCount) {
+  const SNOW_FLAKES_SPEC = [
+    [4, 4, 11.5, -1.2, 18], [9, 6, 13.8, -4.6, -14], [14, 3, 15.2, -7.4, 22], [19, 5, 10.8, -2.5, -18],
+    [24, 4, 12.6, -9.1, 16], [29, 7, 14.4, -5.8, -20], [34, 4, 11.2, -3.3, 14], [39, 5, 16.0, -8.2, -16],
+    [44, 3, 13.1, -0.7, 20], [49, 6, 11.9, -6.4, -15], [54, 4, 14.8, -10.5, 18], [59, 5, 12.3, -4.1, -22],
+    [64, 6, 15.5, -2.0, 15], [69, 3, 10.9, -7.9, -18], [74, 5, 13.6, -5.2, 20], [79, 4, 12.4, -11.3, -14],
+    [84, 6, 14.9, -3.8, 16], [89, 3, 11.6, -8.6, -19], [94, 5, 13.2, -1.9, 14], [97, 4, 15.7, -6.9, -17],
+    [12, 5, 14.1, -12.0, 12], [27, 4, 16.4, -6.0, -12], [46, 5, 12.8, -9.8, 16], [62, 4, 11.4, -4.8, -16],
+    [77, 6, 14.6, -1.5, 18], [91, 4, 13.9, -7.1, -14],
+  ];
+
+  function ensureSnowFlakes() {
+    if (snowFlakesBuilt || !els.festiveSnowLayer) return;
+    snowFlakesBuilt = true;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < SNOW_FLAKES_SPEC.length; i++) {
+      const [x, sz, dur, delay, drift] = SNOW_FLAKES_SPEC[i];
+      const sp = document.createElement("span");
+      sp.className = "snow-flake";
+      sp.style.setProperty("--snow-x", x + "%");
+      sp.style.setProperty("--snow-size", sz + "px");
+      sp.style.setProperty("--snow-dur", dur + "s");
+      sp.style.setProperty("--snow-delay", delay + "s");
+      sp.style.setProperty("--snow-drift", drift + "px");
+      frag.appendChild(sp);
+    }
+    els.festiveSnowLayer.replaceChildren(frag);
+  }
+
+  function syncChristmasAtmosphere() {
+    const inChristmas = shelfCategory === "christmas" && tracks.some((t) => !!t._christmasAlbum);
+    const snowActive = inChristmas && festiveSnowPref;
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle("in-christmas-zone", inChristmas);
+      document.body.classList.toggle("christmas-snow-on", snowActive);
+      document.body.classList.toggle("is-page-hidden", !!(typeof document !== "undefined" && document.hidden));
+    }
+    if (els.parlorOrnamentText) {
+      els.parlorOrnamentText.textContent = inChristmas
+        ? "\u2744 WINTER SALON \u00B7 \u7EF4\u591A\u5229\u4E9A\u51AC\u65E5\u5723\u8BDE\u6C99\u9F99 \u2744"
+        : "\u2766 CURATED RECORD COLLECTIONS \u00B7 \u98CE\u683C\u6B4C\u5355 \u2766";
+    }
+    if (els.christmasAtmosphereBar) {
+      els.christmasAtmosphereBar.hidden = !inChristmas;
+    }
+    if (els.festiveSnowLayer) {
+      if (snowActive) ensureSnowFlakes();
+      els.festiveSnowLayer.hidden = !snowActive;
+    }
+    if (els.festiveSnowToggleBtn) {
+      setPressedButtonState(els.festiveSnowToggleBtn, festiveSnowPref);
+      els.festiveSnowToggleBtn.textContent = festiveSnowPref ? "\u2744 \u98D8\u96EA\u5FAE\u6548\uFF1A\u5F00" : "\u2744 \u98D8\u96EA\u5FAE\u6548\uFF1A\u5173";
+    }
+    if (els.christmasFireplaceBtn) {
+      const amb = typeof audioFx.getAmbientState === "function" ? audioFx.getAmbientState() : { mode: "off" };
+      const fireOn = !!(amb && amb.mode === "fireplace");
+      setPressedButtonState(els.christmasFireplaceBtn, fireOn);
+      els.christmasFireplaceBtn.textContent = fireOn ? "\uD83D\uDD25 \u6696\u7089\u58C1\u7089\u58F0\uFF1A\u5F00" : "\uD83D\uDD25 \u6696\u7089\u58C1\u7089\u58F0\uFF1A\u5173";
+    }
+  }
+
+  function updateShelfTabCounts(counts, laufeyAlbumCount, tfrStationCount, christmasAlbumCount) {
     if (!els.genreShelfTabs) return;
     let salonGenres = 0;
     let militaryGenres = 0;
@@ -535,7 +619,7 @@
     });
     const totalGenres = salonGenres + militaryGenres + extraGenres;
     const { favCnt, recCnt } = getReachablePersonalCounts();
-    els.genreShelfTabs.hidden = totalGenres === 0 && !tfrStationCount && !laufeyAlbumCount;
+    els.genreShelfTabs.hidden = totalGenres === 0 && !tfrStationCount && !laufeyAlbumCount && !christmasAlbumCount;
     els.genreShelfTabs.querySelectorAll(".shelf-tab").forEach((btn) => {
       const catId = btn.dataset.category;
       if (catId === "all") btn.textContent = "全部专区 (" + (totalGenres + 2) + ")";
@@ -548,6 +632,9 @@
       } else if (catId === "laufey") {
         btn.hidden = !laufeyAlbumCount;
         btn.textContent = "\uD83C\uDFBB Laufey 专区 (" + (laufeyAlbumCount || 0) + ")";
+      } else if (catId === "christmas") {
+        btn.hidden = !christmasAlbumCount;
+        btn.textContent = "\uD83C\uDF84 圣诞专区 (" + (christmasAlbumCount || 0) + ")";
       }
     });
   }
@@ -570,11 +657,14 @@
     const laufeyAlbumCovers = new Map();
     const tfrStationCounts = new Map();
     const tfrStationCovers = new Map();
+    const christmasAlbumCounts = new Map();
+    const christmasAlbumCovers = new Map();
     let hasAnyGenre = false;
     let salonTrackCount = 0;
     let militaryTrackCount = 0;
     let laufeyTrackCount = 0;
     let tfrTrackCount = 0;
+    let christmasTrackCount = 0;
     tracks.forEach((t) => {
       if (t.genre) hasAnyGenre = true;
       const g = t.genre || "其他典藏";
@@ -598,12 +688,25 @@
           if (cov) tfrStationCovers.set(t._tfrStation, cov);
         }
       }
+      if (t._christmasAlbum) {
+        christmasTrackCount++;
+        christmasAlbumCounts.set(t._christmasAlbum, (christmasAlbumCounts.get(t._christmasAlbum) || 0) + 1);
+        if (!christmasAlbumCovers.has(t._christmasAlbum)) {
+          const cov = t.cover || libraryLoader.lookupCover(covers, t.dir);
+          if (cov) christmasAlbumCovers.set(t._christmasAlbum, cov);
+        }
+      }
     });
     const laufeyAlbumCount = laufeyAlbumCounts.size;
     const tfrStationCount = tfrStationCounts.size;
-    if ((shelfCategory === "laufey" && laufeyTrackCount === 0) || (shelfCategory === "tfr" && tfrTrackCount === 0)) {
+    const christmasAlbumCount = christmasAlbumCounts.size;
+    if (
+      (shelfCategory === "laufey" && laufeyTrackCount === 0) ||
+      (shelfCategory === "tfr" && tfrTrackCount === 0) ||
+      (shelfCategory === "christmas" && christmasTrackCount === 0)
+    ) {
       shelfCategory = "all";
-      if (isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre)) {
+      if (isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre) || isChristmasFilterId(activeGenre)) {
         activeGenre = "all";
       }
       syncViewToggleUI(getEffectiveView());
@@ -611,8 +714,57 @@
         shelfTabsApi.sync(false);
       }
     }
-    updateShelfTabCounts(counts, laufeyAlbumCount, tfrStationCount);
-    if (!hasAnyGenre && shelfCategory !== "personal" && shelfCategory !== "laufey" && shelfCategory !== "tfr") return [];
+    updateShelfTabCounts(counts, laufeyAlbumCount, tfrStationCount, christmasAlbumCount);
+    syncChristmasAtmosphere();
+    if (!hasAnyGenre && shelfCategory !== "personal" && shelfCategory !== "laufey" && shelfCategory !== "tfr" && shelfCategory !== "christmas") return [];
+
+    if (shelfCategory === "christmas") {
+      if (!christmasTrackCount) return [];
+      const xmasItems = [
+        {
+          id: "all",
+          category: "christmas",
+          flag: "\uD83C\uDF84",
+          name: "全部圣诞精选",
+          sub: christmasAlbumCount + " 张冬日圣诞特辑 · 共 " + christmasTrackCount + " 首",
+          seal: "#9c2b2b",
+          desc: "纯正欧美黄金岁月圣诞爵士、现代圣诞流行金曲、西方古典《胡桃夹子》管弦，以及零重复双链的《A Very Laufey Holiday》圣诞特辑。",
+          count: christmasTrackCount,
+        },
+      ];
+      CHRISTMAS_ALBUMS.forEach((al) => {
+        const cnt = christmasAlbumCounts.get(al.id) || 0;
+        if (cnt > 0) {
+          xmasItems.push({
+            id: COLLECTION_CHRISTMAS_PREFIX + al.id,
+            category: "christmas",
+            flag: al.flag || "",
+            name: al.id,
+            sub: (al.year ? al.year + " · " : "") + al.zh,
+            seal: al.seal,
+            desc: al.desc,
+            cover: christmasAlbumCovers.get(al.id) || "",
+            count: cnt,
+          });
+        }
+        christmasAlbumCounts.delete(al.id);
+      });
+      christmasAlbumCounts.forEach((cnt, alId) => {
+        if (cnt > 0) {
+          xmasItems.push({
+            id: COLLECTION_CHRISTMAS_PREFIX + alId,
+            category: "christmas",
+            name: alId,
+            sub: "圣诞特辑",
+            seal: "#9c2b2b",
+            desc: "圣诞季冬日曲目精选。",
+            cover: christmasAlbumCovers.get(alId) || "",
+            count: cnt,
+          });
+        }
+      });
+      return xmasItems;
+    }
 
     if (shelfCategory === "tfr") {
       if (!tfrTrackCount) return [];
@@ -908,6 +1060,22 @@
       meta = { seal: "#9f1239", desc: "私人收藏黑胶歌单（点击曲目右侧桃心或按 F 随时加入/移出）。", title: "我的珍藏" };
     } else if (activeGenre === COLLECTION_RECENT) {
       meta = { seal: "#b45309", desc: "按最近一次聆听顺序保存，最多收录 45 首历史曲目。", title: "最近聆听" };
+    } else if (isChristmasFilterId(activeGenre)) {
+      const xmasId = activeGenre.slice(COLLECTION_CHRISTMAS_PREFIX.length);
+      const xm = CHRISTMAS_ALBUM_META.get(xmasId);
+      let xmasCover = "";
+      for (let i = 0; i < tracks.length; i++) {
+        if (tracks[i]._christmasAlbum === xmasId) {
+          xmasCover = tracks[i].cover || libraryLoader.lookupCover(covers, tracks[i].dir);
+          if (xmasCover) break;
+        }
+      }
+      meta = {
+        seal: xm ? xm.seal : "#9c2b2b",
+        desc: xm ? (xm.year ? "[" + xm.year + "] " : "") + xm.desc : "冬日圣诞主题特辑歌单。",
+        title: xmasId,
+        cover: xmasCover,
+      };
     } else if (isTfrFilterId(activeGenre)) {
       const stationId = activeGenre.slice(COLLECTION_TFR_PREFIX.length);
       const sm = TFR_STATION_META.get(stationId);
@@ -958,7 +1126,7 @@
       }
     }
     if (els.clearGenreBtn) {
-      els.clearGenreBtn.textContent = shelfCategory === "laufey" ? "全部专辑" : (shelfCategory === "tfr" ? "全部电台" : "返回全馆");
+      els.clearGenreBtn.textContent = shelfCategory === "laufey" ? "全部专辑" : (shelfCategory === "tfr" ? "全部电台" : (shelfCategory === "christmas" ? "全部圣诞专辑" : "返回全馆"));
     }
     els.genreStageTitle.textContent = meta.title;
     els.genreStageDesc.textContent = meta.desc;
@@ -998,8 +1166,9 @@
     else if (activeGenre === COLLECTION_RECENT) label = "最近聆听";
     else if (isLaufeyFilterId(activeGenre)) label = activeGenre.slice(COLLECTION_ALBUM_PREFIX.length);
     else if (isTfrFilterId(activeGenre)) label = activeGenre.slice(COLLECTION_TFR_PREFIX.length);
+    else if (isChristmasFilterId(activeGenre)) label = activeGenre.slice(COLLECTION_CHRISTMAS_PREFIX.length);
     else if (activeGenre === "all") {
-      label = shelfCategory === "laufey" ? "Laufey 全部专辑" : shelfCategory === "tfr" ? "TFR 全部电台与原声" : shelfCategory === "military" ? "全部国歌军乐" : shelfCategory === "salon" ? "全部沙龙流派" : shelfCategory === "personal" ? "我的雅集" : "全部馆藏";
+      label = shelfCategory === "laufey" ? "Laufey 全部专辑" : shelfCategory === "tfr" ? "TFR 全部电台与原声" : shelfCategory === "christmas" ? "全部圣诞精选" : shelfCategory === "military" ? "全部国歌军乐" : shelfCategory === "salon" ? "全部沙龙流派" : shelfCategory === "personal" ? "我的雅集" : "全部馆藏";
     }
     toast((shuffle ? "随机起奏：" : "正在播放歌单：") + label);
   }
@@ -1038,10 +1207,13 @@
       const isPersonalTabAll = shelfCategory === "personal" && activeGenre === "all";
       const isLaufeyZone = shelfCategory === "laufey";
       const isTfrZone = shelfCategory === "tfr";
+      const isChristmasZone = shelfCategory === "christmas";
       const isAlbumFilter = isLaufeyFilterId(activeGenre);
       const isTfrFilter = isTfrFilterId(activeGenre);
+      const isChristmasFilter = isChristmasFilterId(activeGenre);
       const targetAlbum = isAlbumFilter ? activeGenre.slice(COLLECTION_ALBUM_PREFIX.length) : "";
       const targetTfr = isTfrFilter ? activeGenre.slice(COLLECTION_TFR_PREFIX.length) : "";
+      const targetChristmas = isChristmasFilter ? activeGenre.slice(COLLECTION_CHRISTMAS_PREFIX.length) : "";
       const favUrls = isPersonalTabAll ? new Set(userState.getFavoriteUrls()) : null;
       const recUrls = isPersonalTabAll ? new Set(userState.getRecentUrls()) : null;
 
@@ -1052,12 +1224,16 @@
           if (t._laufeyAlbum !== targetAlbum) continue;
         } else if (isTfrFilter) {
           if (t._tfrStation !== targetTfr) continue;
+        } else if (isChristmasFilter) {
+          if (t._christmasAlbum !== targetChristmas) continue;
         } else if (activeGenre !== "all") {
           if (g !== activeGenre) continue;
         } else if (isLaufeyZone) {
           if (!t._laufeyAlbum) continue;
         } else if (isTfrZone) {
           if (!t._tfrStation) continue;
+        } else if (isChristmasZone) {
+          if (!t._christmasAlbum) continue;
         } else if (isPersonalTabAll) {
           const tKey = t._canonKey || canonicalTrackKey(t.url);
           if (!favUrls.has(tKey) && !recUrls.has(tKey)) continue;
@@ -1070,7 +1246,7 @@
       }
 
       const activeView = getEffectiveView();
-      const isZoneSubFiltered = isAlbumFilter || isTfrFilter;
+      const isZoneSubFiltered = isAlbumFilter || isTfrFilter || isChristmasFilter;
       const isAlbumSort = isZoneSubFiltered || (activeView === "album" && !isPersonalTabAll);
       if (isAlbumSort) {
         filteredTracks.sort((a, b) => {
@@ -1080,16 +1256,24 @@
             ? (ta._laufeyAlbum || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "单曲与未分辑"))
             : isTfrZone
             ? (ta._tfrStation || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "TFR 精选"))
+            : isChristmasZone
+            ? (ta._christmasAlbum || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "冬日圣诞精选"))
             : (ta._laufeyAlbum || (ta.album && ta.album.toLowerCase() !== "unknown album" ? ta.album : "单曲与未分辑"));
           const ab = isLaufeyZone
             ? (tb._laufeyAlbum || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "单曲与未分辑"))
             : isTfrZone
             ? (tb._tfrStation || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "TFR 精选"))
+            : isChristmasZone
+            ? (tb._christmasAlbum || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "冬日圣诞精选"))
             : (tb._laufeyAlbum || (tb.album && tb.album.toLowerCase() !== "unknown album" ? tb.album : "单曲与未分辑"));
           if (aa !== ab) {
             if (isTfrZone && ta._tfrStation && tb._tfrStation) {
               const rka = tfrStationRank(aa);
               const rkb = tfrStationRank(ab);
+              if (rka !== rkb) return rka - rkb;
+            } else if (isChristmasZone && ta._christmasAlbum && tb._christmasAlbum) {
+              const rka = christmasAlbumRank(aa);
+              const rkb = christmasAlbumRank(ab);
               if (rka !== rkb) return rka - rkb;
             } else if (ta._laufeyAlbum && tb._laufeyAlbum) {
               const rka = laufeyAlbumRank(aa);
@@ -1172,7 +1356,7 @@
       return;
     }
     const activeView = getEffectiveView();
-    const isZoneFiltered = isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre);
+    const isZoneFiltered = isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre) || isChristmasFilterId(activeGenre);
     const isPersonalFilter = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT || (shelfCategory === "personal" && activeGenre === "all");
     if (!isPersonalFilter && !isZoneFiltered && activeView === "album") {
       const albums = new Set();
@@ -1180,10 +1364,12 @@
         const tr = tracks[filteredTracks[i]];
         const grp = shelfCategory === "tfr"
           ? (tr._tfrStation || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "TFR 精选"))
+          : shelfCategory === "christmas"
+          ? (tr._christmasAlbum || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "冬日圣诞精选"))
           : (tr._laufeyAlbum || (tr.album && tr.album.toLowerCase() !== "unknown album" ? tr.album : "单曲与未分辑"));
         albums.add(grp);
       }
-      els.trackCount.textContent = len + " 首 · " + albums.size + (shelfCategory === "tfr" ? " 个电台" : " 张专辑");
+      els.trackCount.textContent = len + " 首 · " + albums.size + (shelfCategory === "tfr" ? " 个电台" : shelfCategory === "christmas" ? " 张圣诞专辑" : " 张专辑");
     } else if (activeGenre !== "all" || (!isPersonalFilter && activeView === "artist")) {
       const artists = new Set();
       for (let i = 0; i < len; i++) {
@@ -1372,15 +1558,18 @@
     const tabTargetK = activeK !== -1 ? activeK : 0;
 
     const activeView = getEffectiveView();
-    const isZoneFiltered = isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre);
+    const isZoneFiltered = isLaufeyFilterId(activeGenre) || isTfrFilterId(activeGenre) || isChristmasFilterId(activeGenre);
     const isPersonalView = activeGenre === COLLECTION_FAVORITES || activeGenre === COLLECTION_RECENT || (shelfCategory === "personal" && activeGenre === "all");
     const isAlbumGrouped = activeView === "album" && !isZoneFiltered && !isPersonalView;
 
     if (isAlbumGrouped) {
       const albumCounts = new Map();
       const isTfrZone = shelfCategory === "tfr";
+      const isChristmasZone = shelfCategory === "christmas";
       const resolveAlbumGroup = (t) => isTfrZone
         ? (t._tfrStation || (t.album && t.album.toLowerCase() !== "unknown album" ? t.album : "TFR 精选"))
+        : isChristmasZone
+        ? (t._christmasAlbum || (t.album && t.album.toLowerCase() !== "unknown album" ? t.album : "冬日圣诞精选"))
         : (t._laufeyAlbum || (t.album && t.album.toLowerCase() !== "unknown album" ? t.album : "单曲与未分辑"));
       filteredTracks.forEach((tIndex) => {
         const al = resolveAlbumGroup(tracks[tIndex]);
@@ -1394,10 +1583,12 @@
           lastAlbum = al;
           const am = LAUFEY_ALBUM_META.get(al);
           const sm = TFR_STATION_META.get(al);
-          const yr = (am && am.year) || (!sm ? t.year : "") || "";
+          const xm = CHRISTMAS_ALBUM_META.get(al);
+          const zMeta = sm || xm;
+          const yr = (am && am.year) || (xm && xm.year) || (!sm ? t.year : "") || "";
           const hdr = document.createElement("li");
           hdr.className = "playlist-header";
-          hdr.textContent = (sm && sm.flag ? sm.flag + " " : "") + al + (yr ? " · " + yr : "") + (sm && sm.zh ? " · " + sm.zh : "") + " (" + albumCounts.get(al) + " 首)";
+          hdr.textContent = (zMeta && zMeta.flag ? zMeta.flag + " " : "") + al + (yr ? " · " + yr : "") + (zMeta && zMeta.zh ? " · " + zMeta.zh : "") + " (" + albumCounts.get(al) + " 首)";
           frag.appendChild(hdr);
         }
         frag.appendChild(getOrCreatePlaylistRow(tIndex, k, "album", tabTargetK));
@@ -1592,6 +1783,9 @@
     } else if (shelfCategory === "tfr") {
       tfrZoneView = next;
       syncViewToggleUI(tfrZoneView);
+    } else if (shelfCategory === "christmas") {
+      christmasZoneView = next;
+      syncViewToggleUI(christmasZoneView);
     } else {
       view = next;
       storageSet(KEYS.VIEW, view);
@@ -3032,11 +3226,17 @@
           if (activeGenre !== "all" && !isTfrFilterId(activeGenre)) {
             activeGenre = "all";
           }
+        } else if (shelfCategory === "christmas") {
+          christmasZoneView = "album";
+          if (activeGenre !== "all" && !isChristmasFilterId(activeGenre)) {
+            activeGenre = "all";
+          }
         } else if (
           activeGenre !== "all" &&
           (
             isLaufeyFilterId(activeGenre) ||
             isTfrFilterId(activeGenre) ||
+            isChristmasFilterId(activeGenre) ||
             (shelfCategory !== "all" && (
               activeGenre === COLLECTION_FAVORITES ||
               activeGenre === COLLECTION_RECENT ||
@@ -3112,6 +3312,19 @@
     if (els.vinylFxBtn) els.vinylFxBtn.addEventListener("click", audioFx.toggleVinylFx);
     if (els.synthFxBtn) els.synthFxBtn.addEventListener("click", audioFx.toggleSynthFx);
     if (els.radioFxBtn) els.radioFxBtn.addEventListener("click", audioFx.toggleRadioFx);
+    if (els.festiveSnowToggleBtn) {
+      els.festiveSnowToggleBtn.addEventListener("click", () => {
+        festiveSnowPref = !festiveSnowPref;
+        storageSet(KEYS.FESTIVE_FX, festiveSnowPref ? "1" : "0");
+        syncChristmasAtmosphere();
+        toast(festiveSnowPref ? "已开启圣诞冬日飘雪微效" : "已关闭页面飘雪微效");
+      });
+    }
+    if (els.christmasFireplaceBtn && typeof studioCtrl.toggleFireplaceAmbient === "function") {
+      els.christmasFireplaceBtn.addEventListener("click", studioCtrl.toggleFireplaceAmbient);
+    }
+    document.addEventListener("visibilitychange", syncChristmasAtmosphere);
+    syncChristmasAtmosphere();
 
     updateQueueUI();
     setupMediaSession();

@@ -1028,8 +1028,50 @@ async function run() {
     assert.equal(await r2Page.textContent("#genreStageTitle"), "人民解放军现代军歌 · EADI");
     assert.ok((await r2Page.locator(".playlist-item").count()) >= 1);
 
-    // Enter Laufey tab, then switch to R2-only (0 Laufey & 0 TFR tracks): tabs must hide & auto-fallback without dead empty list
-    await r2Page.click("#shelfTabLaufey");
+    // v57 E2E: Christmas Zone tab, festive snowfall toggle, fireplace studio sync & empty-zone fallback
+    await r2Page.click("#shelfTabChristmas");
+    await r2Page.waitForSelector('.genre-card[data-genre="__xmas__:冬日古典管弦与银幕暖曲"]');
+    const xmasEnterState = await r2Page.evaluate(() => ({
+      xmasSelected: document.getElementById("shelfTabChristmas").getAttribute("aria-selected"),
+      barHidden: document.getElementById("christmasAtmosphereBar").hidden,
+      snowHidden: document.getElementById("festiveSnowLayer").hidden,
+      flakeCount: document.querySelectorAll("#festiveSnowLayer .snow-flake").length,
+      albumPressed: document.querySelector('#viewToggle button[data-view="album"]').getAttribute("aria-pressed"),
+      cardCount: document.querySelectorAll("#genreShelf .genre-card").length,
+    }));
+    assert.equal(xmasEnterState.xmasSelected, "true");
+    assert.equal(xmasEnterState.barHidden, false, "Entering Christmas Zone must show festive control bar");
+    assert.equal(xmasEnterState.snowHidden, false, "Entering Christmas Zone must activate snowfall layer by default");
+    assert.ok(xmasEnterState.flakeCount >= 16, "Snowfall layer must lazily populate flake elements");
+    assert.equal(xmasEnterState.albumPressed, "true", "Entering Christmas Zone must highlight album view");
+    assert.ok(xmasEnterState.cardCount >= 2, "Christmas Zone must render summary + theme card");
+
+    // Toggle snowfall off -> verify layer hides, then back on
+    await r2Page.click("#festiveSnowToggleBtn");
+    assert.equal(await r2Page.evaluate(() => document.getElementById("festiveSnowLayer").hidden), true, "Toggling snow off must hide snow layer");
+    await r2Page.click("#festiveSnowToggleBtn");
+    assert.equal(await r2Page.evaluate(() => document.getElementById("festiveSnowLayer").hidden), false, "Toggling snow back on must restore snow layer");
+
+    // Toggle fireplace shortcut -> must synchronize Studio ambient status & badge dot
+    await r2Page.click("#christmasFireplaceBtn");
+    const fireSyncState = await r2Page.evaluate(() => ({
+      btnPressed: document.getElementById("christmasFireplaceBtn").getAttribute("aria-pressed"),
+      studioAmbText: document.getElementById("ambientStatusMeta").textContent,
+      badgeDotVisible: !document.getElementById("studioBadgeDot").hidden,
+    }));
+    assert.equal(fireSyncState.btnPressed, "true");
+    assert.equal(fireSyncState.studioAmbText, "壁炉声 · 暖炉柴火");
+    assert.equal(fireSyncState.badgeDotVisible, true);
+    await r2Page.click("#christmasFireplaceBtn");
+    assert.equal(await r2Page.evaluate(() => document.getElementById("ambientStatusMeta").textContent), "未开启");
+
+    // Leaving Christmas Zone must hide festive bar & snow layer
+    await r2Page.click("#shelfTabAll");
+    assert.equal(await r2Page.evaluate(() => document.getElementById("christmasAtmosphereBar").hidden), true);
+    assert.equal(await r2Page.evaluate(() => document.getElementById("festiveSnowLayer").hidden), true);
+
+    // Enter Christmas tab, then switch to R2-only (0 Laufey, 0 TFR & 0 Christmas tracks): tabs must hide & auto-fallback cleanly
+    await r2Page.click("#shelfTabChristmas");
     await r2Page.click("#settingsBtn");
     await r2Page.click('input[name="sourceMode"][value="r2"]');
     await r2Page.click('#settingsForm button[type="submit"]');
@@ -1037,11 +1079,16 @@ async function run() {
     const fallbackState = await r2Page.evaluate(() => ({
       laufeyHidden: document.getElementById("shelfTabLaufey").hidden,
       tfrHidden: document.getElementById("shelfTabTfr").hidden,
+      xmasHidden: document.getElementById("shelfTabChristmas").hidden,
       allTabSelected: document.getElementById("shelfTabAll").getAttribute("aria-selected"),
+      barHidden: document.getElementById("christmasAtmosphereBar").hidden,
+      snowHidden: document.getElementById("festiveSnowLayer").hidden,
     }));
     assert.equal(fallbackState.laufeyHidden, true, "Laufey tab must hide when library has 0 Laufey tracks");
     assert.equal(fallbackState.tfrHidden, true, "TFR tab must hide when library has 0 TFR tracks");
+    assert.equal(fallbackState.xmasHidden, true, "Christmas tab must hide when library has 0 Christmas tracks");
     assert.equal(fallbackState.allTabSelected, "true", "Active shelf tab must auto-fallback to All when zone has 0 tracks");
+    assert.equal(fallbackState.barHidden && fallbackState.snowHidden, true, "Empty-zone fallback must deactivate Christmas bar & snow layer");
 
     assert.deepEqual(r2Errors, [], `R2 E2E hit unexpected errors: ${r2Errors.join(" | ")}`);
     await r2Ctx.close();
