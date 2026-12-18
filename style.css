@@ -918,6 +918,7 @@ button:focus-visible,
 .icon-btn {
   width: 36px; height: 36px;
   display: grid; place-items: center;
+  text-decoration: none;
   border-radius: 50%;
   border: 1px solid var(--border-hi);
   background: radial-gradient(circle at 50% 30%, var(--icon-bg-top), var(--icon-bg-bot));

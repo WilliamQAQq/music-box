@@ -1,4 +1,4 @@
-const VERSION = "v57";
+const VERSION = "v58";
 const SHELL_CACHE = "music-box-shell-" + VERSION;
 const DATA_CACHE = "music-box-data-" + VERSION;
 const AUDIO_CACHE = "music-box-audio-v3";
@@ -15,15 +15,15 @@ let audioLruPersistTimer = null;
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./js/theme-init.js?v=57",
-  "./style.css?v=57",
-  "./js/catalog-data.js?v=57",
-  "./js/user-state.js?v=57",
-  "./js/library-loader.js?v=57",
-  "./js/audio-fx.js?v=57",
-  "./js/lyrics.js?v=57",
-  "./js/studio-ui.js?v=57",
-  "./app.js?v=57",
+  "./js/theme-init.js?v=58",
+  "./style.css?v=58",
+  "./js/catalog-data.js?v=58",
+  "./js/user-state.js?v=58",
+  "./js/library-loader.js?v=58",
+  "./js/audio-fx.js?v=58",
+  "./js/lyrics.js?v=58",
+  "./js/studio-ui.js?v=58",
+  "./app.js?v=58",
   "./manifest.webmanifest",
 ];
 

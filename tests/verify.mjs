@@ -42,7 +42,7 @@ function loadScriptIntoSandbox(sandbox, relPath) {
   vm.runInContext(code, sandbox, { filename: relPath });
 }
 
-test("HTML/SW/CSS structural invariants & asset version v57", () => {
+test("HTML/SW/CSS structural invariants & asset version v58", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "style.css"), "utf8");
@@ -50,14 +50,14 @@ test("HTML/SW/CSS structural invariants & asset version v57", () => {
   const lyricsJs = fs.readFileSync(path.join(ROOT, "js/lyrics.js"), "utf8");
 
   const expectedScripts = [
-    "js/theme-init.js?v=57",
-    "js/catalog-data.js?v=57",
-    "js/user-state.js?v=57",
-    "js/library-loader.js?v=57",
-    "js/audio-fx.js?v=57",
-    "js/lyrics.js?v=57",
-    "js/studio-ui.js?v=57",
-    "app.js?v=57",
+    "js/theme-init.js?v=58",
+    "js/catalog-data.js?v=58",
+    "js/user-state.js?v=58",
+    "js/library-loader.js?v=58",
+    "js/audio-fx.js?v=58",
+    "js/lyrics.js?v=58",
+    "js/studio-ui.js?v=58",
+    "app.js?v=58",
   ];
 
   let lastPos = -1;
@@ -72,7 +72,8 @@ test("HTML/SW/CSS structural invariants & asset version v57", () => {
     "index.html missing R2 gateway preconnect hint"
   );
   assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), "index.html missing light dark color-scheme meta");
-  assert.ok(html.includes('href="style.css?v=57"'), "index.html missing style.css?v=57");
+  assert.ok(html.includes('href="style.css?v=58"'), "index.html missing style.css?v=58");
+  assert.ok(html.includes('id="cinemaLinkBtn"') && html.includes('href="https://williamqaqq.github.io/video-box/"'), "index.html missing #cinemaLinkBtn cross-link");
   assert.ok(html.includes('class="skip-link visually-hidden"'), "index.html missing skip link for keyboard users");
   assert.ok(html.includes('<search class="toolbar" id="mainCatalog"'), "index.html must use semantic <search> landmark for toolbar");
   assert.ok(html.includes('id="lyricsScroll" role="region"'), "Scrollable #lyricsScroll must have role=region when aria-label is set");
@@ -119,9 +120,9 @@ test("HTML/SW/CSS structural invariants & asset version v57", () => {
   assert.ok(html.includes('id="setR2Url"'), "Missing #setR2Url input");
   assert.ok(html.includes('id="r2QuotaDetails"'), "Missing #r2QuotaDetails monitor panel");
   assert.ok(html.includes('id="quotaDailyBar"'), "Missing #quotaDailyBar <progress> meter");
-  assert.ok(sw.includes('const VERSION = "v57";'), "sw.js VERSION must match v57");
+  assert.ok(sw.includes('const VERSION = "v58";'), "sw.js VERSION must match v58");
   assert.ok(html.includes('<meta name="text-scale" content="scale">'), "index.html must opt in to OS text-scale");
-  assert.ok(html.includes('app.js?v=57'), "index.html must reference ?v=57 assets");
+  assert.ok(html.includes('app.js?v=58'), "index.html must reference ?v=58 assets");
   assert.ok(sw.includes("networkFirst(req, SHELL_CACHE)"), "sw.js must use networkFirst for HTML document navigation");
   assert.ok(sw.includes("cacheFirst(req, SHELL_CACHE)"), "sw.js must use cacheFirst for versioned CSS/JS assets");
   assert.ok(sw.includes("AUDIO_META_CACHE") && sw.includes("AUDIO_LRU_KEY") && sw.includes("ensureLruHydrated"), "sw.js must persist audio LRU metadata across SW upgrades and restarts");
